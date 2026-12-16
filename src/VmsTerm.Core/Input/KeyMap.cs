@@ -20,7 +20,7 @@ public sealed class KeyMap
 
     public void Assign(string pcKey, VtKey vt) => _map[Normalize(pcKey)] = vt;
 
-    public bool Remove(string pcKey) => _map.Remove(pcKey);
+    public bool Remove(string pcKey) => _map.Remove(Normalize(pcKey));
 
     public void Clear() => _map.Clear();
 

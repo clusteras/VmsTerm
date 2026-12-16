@@ -6,6 +6,7 @@ namespace VmsTerm;
 internal sealed class KeyMapDialog : Form
 {
     private readonly KeyMap _map;
+    private readonly string _original;
     private readonly ListView _list = new()
     {
         View = View.Details,
@@ -14,32 +15,54 @@ internal sealed class KeyMapDialog : Form
         HideSelection = false,
         Dock = DockStyle.Fill,
     };
+    private readonly Button _add = new() { Text = "PC-Taste hinzufügen …", AutoSize = true };
+    private readonly Button _remove = new() { Text = "Zuweisung entfernen …", AutoSize = true };
+    private readonly Button _resetKey = new() { Text = "Standard für diese Taste", AutoSize = true };
 
     public KeyMap Result => _map;
+
+    /// <summary>Wahr, wenn sich die Belegung gegenüber dem Öffnen des Dialogs geändert hat.</summary>
+    public bool Changed => Fingerprint(_map) != _original;
 
     public KeyMapDialog(KeyMap current)
     {
         _map = current.Clone();
+        _original = Fingerprint(_map);
         Text = "Tastenbelegung";
         StartPosition = FormStartPosition.CenterParent;
-        Size = new Size(640, 620);
-        MinimumSize = new Size(480, 400);
+        // Größen in Punkt der Dialogschrift; bei 125 % oder 150 % Windows-Skalierung wächst alles mit.
+        AutoScaleMode = AutoScaleMode.Font;
+        AutoScaleDimensions = new SizeF(7F, 15F);
+        ClientSize = new Size(720, 600);
+        MinimumSize = new Size(560, 420);
         ShowInTaskbar = false;
         MinimizeBox = false;
 
-        _list.Columns.Add("VMS-Taste", 150);
-        _list.Columns.Add("PC-Taste(n)", 380);
+        _list.Columns.Add("VMS-Taste", 170);
+        _list.Columns.Add("PC-Taste(n)", 480);
         _list.DoubleClick += (_, _) => AddKey();
-        _list.KeyDown += (_, e) => { if (e.KeyCode == Keys.Delete) RemoveKey(); };
+        _list.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Delete) { RemoveKey(); e.Handled = true; }
+            else if (e.KeyCode == Keys.Insert) { AddKey(); e.Handled = true; }
+        };
+        _list.SelectedIndexChanged += (_, _) => UpdateButtons();
+        _list.MouseUp += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Right) return;
+            var hit = _list.HitTest(e.Location).Item;
+            if (hit is null) return;
+            hit.Selected = true;
+            ShowRowMenu(e.Location);
+        };
 
-        var add = new Button { Text = "Taste zuweisen …", AutoSize = true };
-        var remove = new Button { Text = "Zuweisung entfernen", AutoSize = true };
-        var reset = new Button { Text = "Standard wiederherstellen", AutoSize = true };
-        var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, AutoSize = true };
+        var resetAll = new Button { Text = "Alles auf Standard", AutoSize = true };
+        var ok = new Button { Text = "Speichern", DialogResult = DialogResult.OK, AutoSize = true };
         var cancel = new Button { Text = "Abbrechen", DialogResult = DialogResult.Cancel, AutoSize = true };
-        add.Click += (_, _) => AddKey();
-        remove.Click += (_, _) => RemoveKey();
-        reset.Click += (_, _) =>
+        _add.Click += (_, _) => AddKey();
+        _remove.Click += (_, _) => RemoveKey();
+        _resetKey.Click += (_, _) => ResetSelectedKey();
+        resetAll.Click += (_, _) =>
         {
             if (MessageBox.Show(this, "Alle Änderungen verwerfen und die Standardbelegung laden?", Text,
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
@@ -48,22 +71,33 @@ internal sealed class KeyMapDialog : Form
             Reload();
         };
 
-        var left = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, Dock = DockStyle.Left };
-        left.Controls.AddRange(new Control[] { add, remove, reset });
-        var right = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Dock = DockStyle.Right };
+        // Knopfleiste: wächst mit Schrift und Skalierung und bricht bei Bedarf um, statt Knöpfe abzuschneiden.
+        var left = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill, WrapContents = true };
+        left.Controls.AddRange(new Control[] { _add, _remove, _resetKey, resetAll });
+        var right = new FlowLayoutPanel
+        {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft, WrapContents = false,
+        };
         right.Controls.AddRange(new Control[] { cancel, ok });
-        var bottom = new Panel { Dock = DockStyle.Bottom, Height = 40, Padding = new Padding(6) };
-        bottom.Controls.Add(left);
-        bottom.Controls.Add(right);
+        var bottom = new TableLayoutPanel
+        {
+            Dock = DockStyle.Bottom, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2, RowCount = 1, Padding = new Padding(4),
+        };
+        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        bottom.Controls.Add(left, 0, 0);
+        bottom.Controls.Add(right, 1, 0);
 
         var hint = new Label
         {
             Dock = DockStyle.Top,
-            AutoSize = false,
-            Height = 40,
+            AutoSize = true,
+            MaximumSize = new Size(10000, 0),
             Padding = new Padding(6),
-            Text = "Doppelklick auf eine Zeile, um eine weitere PC-Taste zuzuweisen. " +
-                   "Eine VMS-Taste kann mehrere PC-Tasten haben.",
+            Text = "Doppelklick oder Einfg: weitere PC-Taste zuweisen.  Entf oder Rechtsklick: Zuweisung entfernen.\n" +
+                   "Eine VMS-Taste kann mehrere PC-Tasten haben. Gespeichert wird mit „Speichern“.",
         };
 
         Controls.Add(_list);
@@ -74,9 +108,64 @@ internal sealed class KeyMapDialog : Form
         Reload();
     }
 
+    /// <summary>Schließen über das X oder Esc mit ungespeicherten Änderungen: nachfragen.</summary>
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        if (e.Cancel || DialogResult == DialogResult.OK || !Changed) return;
+        var r = MessageBox.Show(this, "Die Tastenbelegung wurde geändert. Änderungen speichern?", Text,
+            MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+        if (r == DialogResult.Yes) DialogResult = DialogResult.OK;
+        else if (r == DialogResult.Cancel) e.Cancel = true;
+    }
+
+    private static string Fingerprint(KeyMap m) =>
+        string.Join("|", m.Bindings.Select(b => b.Pc.ToUpperInvariant() + "=" + b.Vt).OrderBy(x => x, StringComparer.Ordinal));
+
+    private void UpdateButtons()
+    {
+        var vt = SelectedKey;
+        _add.Enabled = vt is not null;
+        _remove.Enabled = vt is { } v && _map.KeysFor(v).Any();
+        _resetKey.Enabled = vt is not null;
+    }
+
+    private void ShowRowMenu(Point at)
+    {
+        if (SelectedKey is not { } vt) return;
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("PC-Taste hinzufügen …", null, (_, _) => AddKey());
+        var keys = _map.KeysFor(vt).ToList();
+        foreach (var k in keys)
+        {
+            var key = k;
+            menu.Items.Add($"„{KeyNames.Display(key)}“ entfernen", null, (_, _) => { _map.Remove(key); Reload(); });
+        }
+        if (keys.Count > 1)
+            menu.Items.Add("Alle Zuweisungen entfernen", null, (_, _) => { foreach (var k in keys) _map.Remove(k); Reload(); });
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Standard für diese Taste", null, (_, _) => ResetSelectedKey());
+        menu.Closed += (_, _) => BeginInvoke(new Action(menu.Dispose));
+        menu.Show(_list, at);
+    }
+
+    /// <summary>Setzt die gewählte VMS-Taste auf ihre Standard-PC-Tasten zurück.</summary>
+    private void ResetSelectedKey()
+    {
+        if (SelectedKey is not { } vt) return;
+        foreach (var k in _map.KeysFor(vt).ToList()) _map.Remove(k);
+        foreach (var b in KeyMap.CreateDefault().Bindings.Where(b => b.Vt == vt))
+        {
+            // Eine Standardtaste, die inzwischen anders belegt ist, wird nicht stillschweigend umgelegt.
+            if (_map.TryGet(b.Pc, out var other) && other != vt) continue;
+            _map.Assign(b.Pc, b.Vt);
+        }
+        Reload();
+    }
+
     private void Reload()
     {
-        var selected = (_list.SelectedItems.Count > 0 ? _list.SelectedItems[0].Tag : null) as VtKey?;
+        var selected = SelectedKey;
         _list.BeginUpdate();
         _list.Items.Clear();
         _list.Groups.Clear();
@@ -98,9 +187,11 @@ internal sealed class KeyMapDialog : Form
             }, grp) { Tag = vt };
             if (keys.Count == 0) item.ForeColor = SystemColors.GrayText;
             _list.Items.Add(item);
-            if (selected == vt) item.Selected = true;
+            if (selected == vt) { item.Selected = true; item.Focused = true; }
         }
         _list.EndUpdate();
+        _list.SelectedItems.Cast<ListViewItem>().FirstOrDefault()?.EnsureVisible();
+        UpdateButtons();
     }
 
     private VtKey? SelectedKey => _list.SelectedItems.Count > 0 ? (VtKey)_list.SelectedItems[0].Tag! : null;
@@ -141,18 +232,9 @@ internal sealed class KeyMapDialog : Form
             Reload();
             return;
         }
-        // Mehrere Tasten: Auswahl per Menü
-        var menu = new ContextMenuStrip();
-        foreach (var k in keys)
-        {
-            var key = k;
-            menu.Items.Add(KeyNames.Display(key) + " entfernen", null, (_, _) => { _map.Remove(key); Reload(); });
-        }
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Alle entfernen", null, (_, _) => { foreach (var k in keys) _map.Remove(k); Reload(); });
-        menu.Closed += (_, _) => BeginInvoke(new Action(menu.Dispose));
+        // Mehrere PC-Tasten: Auswahl per Menü unter der Zeile
         var r = _list.SelectedItems[0].Bounds;
-        menu.Show(_list, new Point(r.Left + 160, r.Bottom));
+        ShowRowMenu(new Point(r.Left + _list.Columns[0].Width, r.Bottom));
     }
 }
 
@@ -169,7 +251,9 @@ internal sealed class KeyCaptureDialog : Form
         StartPosition = FormStartPosition.CenterParent;
         MaximizeBox = MinimizeBox = false;
         ShowInTaskbar = false;
-        ClientSize = new Size(420, 120);
+        AutoScaleMode = AutoScaleMode.Font;
+        AutoScaleDimensions = new SizeF(7F, 15F);
+        ClientSize = new Size(420, 140);
         KeyPreview = true;
 
         _label = new Label

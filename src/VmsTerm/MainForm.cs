@@ -156,8 +156,11 @@ internal sealed class MainForm : Form
             var msg = ex switch
             {
                 Renci.SshNet.Common.SshAuthenticationException => "Anmeldung fehlgeschlagen. Benutzername oder Passwort falsch?",
-                Renci.SshNet.Common.SshConnectionException when ex.Message.Contains("host key", StringComparison.OrdinalIgnoreCase)
+                _ when c is SshConnection { HostKeyRejected: true }
                     => "Der Host-Schlüssel wurde nicht akzeptiert. Verbindung abgebrochen.",
+                Renci.SshNet.Common.SshConnectionException when ex.Message.StartsWith("No matching", StringComparison.OrdinalIgnoreCase)
+                    => "Server und VmsTerm haben kein gemeinsames SSH-Verfahren gefunden.\n\n" + ex.Message +
+                       "\n\nAls Ausweg bleibt Telnet.",
                 OperationCanceledException => "Zeitüberschreitung beim Verbindungsaufbau.",
                 _ => ex.Message,
             };

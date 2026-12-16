@@ -28,6 +28,9 @@ internal sealed class SshConnection : IConnection
     public string Description => $"SSH {_user}@{_host}:{_port}";
     public bool IsConnected => !_closed && _client?.IsConnected == true;
 
+    /// <summary>Der Benutzer hat dem Host-Schlüssel nicht vertraut; daran ist der Aufbau gescheitert.</summary>
+    public bool HostKeyRejected { get; private set; }
+
     /// <param name="verifyHostKey">(Schlüsseltyp, SHA256-Fingerprint) → vertrauen?</param>
     public SshConnection(string host, int port, string user, string password, string terminalType,
         int cols, int rows, Func<string, string, bool> verifyHostKey)
@@ -54,12 +57,20 @@ internal sealed class SshConnection : IConnection
         {
             Timeout = TimeSpan.FromSeconds(20),
         };
+        // OpenVMS V7.3-2 hat nur einen DSA-Host-Schlüssel (ssh-dss). Schlüsselaustausch
+        // diffie-hellman-group1-sha1, aes128-cbc und hmac-sha1 bringt SSH.NET selbst noch mit.
+        SshDss.Register(info);
 
-        _client = new SshClient(info);
+        _client = new SshClient(info)
+        {
+            // Hält Firewalls und NAT-Router wach und erkennt tote Verbindungen (wie im OpenVMS-Plugin: 30 s).
+            KeepAliveInterval = TimeSpan.FromSeconds(30),
+        };
         _client.HostKeyReceived += (_, e) =>
         {
             var fp = "SHA256:" + Convert.ToBase64String(SHA256.HashData(e.HostKey)).TrimEnd('=');
             e.CanTrust = _verifyHostKey(e.HostKeyName, fp);
+            HostKeyRejected = !e.CanTrust;
         };
         _client.ErrorOccurred += (_, e) => Shutdown(e.Exception.Message);
 

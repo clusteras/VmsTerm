@@ -381,6 +381,72 @@ Test("Telnet: CR wird ohne Binärmodus als CR NUL gesendet", () =>
     Eq("0D-00-FF-FF", BitConverter.ToString(sent.ToArray()));
 });
 
+Test("Tastenbelegung: entfernte Standardtaste bleibt nach Speichern entfernt", () =>
+{
+    var path = Path.Combine(Path.GetTempPath(), $"vmsterm-test-{Guid.NewGuid():N}.json");
+    try
+    {
+        var s = new AppSettings();
+        Eq(true, s.KeyMap.Remove("Alt+F7"));
+        Eq(true, s.KeyMap.Remove("shift+f7"), "Entfernen ohne Rücksicht auf Schreibweise");
+        s.KeyMap.Assign("Ctrl+F7", VtKey.F17);
+        s.Save(path);
+        var l = AppSettings.Load(path);
+        Eq(false, l.KeyMap.TryGet("Alt+F7", out _), "Alt+F7 entfernt");
+        Eq(false, l.KeyMap.TryGet("Shift+F7", out _), "Shift+F7 entfernt");
+        Eq("Ctrl+F7", string.Join(",", l.KeyMap.KeysFor(VtKey.F17)));
+
+        l.KeyMap.Clear();
+        l.Save(path);
+        Eq(0, AppSettings.Load(path).KeyMap.Bindings.Count(), "leere Belegung bleibt leer");
+    }
+    finally { File.Delete(path); }
+});
+
+// ---------------------------------------------------------------- SSH: ssh-dss
+Test("ssh-dss: gültige Signatur wird angenommen, verfälschte abgelehnt", () =>
+{
+    var (key, sign) = Dss.CreateKey(seed: 1);
+    var data = Encoding.ASCII.GetBytes("Austausch-Hash H");
+    var sig = sign(data);
+    Eq(40, sig.Length);
+    var parsed = DssPublicKey.Parse(key.Blob);
+    Eq(true, parsed.Verify(data, sig), "nackte Signatur");
+    Eq(true, parsed.Verify(data, Dss.Wrap("ssh-dss", sig)), "Signatur mit Typ-Hülle");
+    Eq(false, parsed.Verify(Encoding.ASCII.GetBytes("Austausch-Hash h"), sig), "andere Daten");
+    var bad = (byte[])sig.Clone(); bad[39] ^= 1;
+    Eq(false, parsed.Verify(data, bad), "verfälschtes s");
+    Eq(false, parsed.Verify(data, Dss.Wrap("ssh-rsa", sig)), "falscher Typ");
+    Eq(false, parsed.Verify(data, sig[..39]), "zu kurz");
+    var (other, _) = Dss.CreateKey(seed: 2);
+    Eq(false, DssPublicKey.Parse(other.Blob).Verify(data, sig), "anderer Schlüssel");
+});
+
+Test("ssh-dss: Prüfung stimmt mit der DSA-Implementierung des Systems überein", () =>
+{
+    var (key, sign) = Dss.CreateKey(seed: 3);
+    var data = Encoding.ASCII.GetBytes("Gegenprobe");
+    var sig = sign(data);
+    using var dsa = System.Security.Cryptography.DSA.Create();
+    try
+    {
+        dsa.ImportParameters(new System.Security.Cryptography.DSAParameters
+        {
+            P = Dss.Fixed(key.P, 128), Q = Dss.Fixed(key.Q, 20), G = Dss.Fixed(key.G, 128), Y = Dss.Fixed(key.Y, 128),
+        });
+    }
+    catch (PlatformNotSupportedException) { return; } // DSA fehlt auf diesem System: Gegenprobe entfällt
+    Eq(true, dsa.VerifyData(data, sig, System.Security.Cryptography.HashAlgorithmName.SHA1), "System-DSA");
+    Eq(true, DssPublicKey.Parse(key.Blob).Verify(data, sig), "eigene Prüfung");
+});
+
+Test("ssh-dss: falscher Schlüsseltyp wird erkannt", () =>
+{
+    var blob = Dss.Wrap("ssh-rsa", new byte[] { 1, 2, 3 });
+    try { DssPublicKey.Parse(blob); throw new Exception("keine Ausnahme"); }
+    catch (FormatException) { }
+});
+
 // ---------------------------------------------------------------- Ausführen
 int ok = 0, fail = 0;
 foreach (var (name, body) in tests)
@@ -390,3 +456,102 @@ foreach (var (name, body) in tests)
 }
 Console.WriteLine($"\n{ok} bestanden, {fail} fehlgeschlagen");
 return fail == 0 ? 0 : 1;
+
+/// <summary>Erzeugt DSA-Testschlüssel (1024/160 Bit) und signiert damit, ohne die DSA-Funktionen des Systems.</summary>
+static class Dss
+{
+    public static (DssPublicKey Key, Func<byte[], byte[]> Sign) CreateKey(int seed)
+    {
+        var rnd = new Random(seed);
+        var q = RandomPrime(rnd, 160);
+        System.Numerics.BigInteger p;
+        while (true)
+        {
+            var k = RandomBits(rnd, 1024 - 160);
+            p = k * q + 1;
+            if (p.GetBitLength() == 1024 && IsProbablePrime(p, rnd)) break;
+        }
+        System.Numerics.BigInteger g = 1;
+        for (System.Numerics.BigInteger h = 2; g == 1; h++) g = System.Numerics.BigInteger.ModPow(h, (p - 1) / q, p);
+        var x = RandomBits(rnd, 159) + 1;
+        var y = System.Numerics.BigInteger.ModPow(g, x, p);
+        var blob = Concat(Str("ssh-dss"), Mpint(p), Mpint(q), Mpint(g), Mpint(y));
+        var key = new DssPublicKey(p, q, g, y, blob);
+
+        byte[] Sign(byte[] data)
+        {
+            var z = new System.Numerics.BigInteger(System.Security.Cryptography.SHA1.HashData(data), isUnsigned: true, isBigEndian: true);
+            while (true)
+            {
+                var kk = RandomBits(rnd, 159) + 1;
+                var r = System.Numerics.BigInteger.ModPow(g, kk, p) % q;
+                var s = System.Numerics.BigInteger.ModPow(kk, q - 2, q) * (z + x * r) % q;
+                if (r.IsZero || s.IsZero) continue;
+                return Concat(Fixed(r, 20), Fixed(s, 20));
+            }
+        }
+        return (key, Sign);
+    }
+
+    public static byte[] Fixed(System.Numerics.BigInteger v, int len)
+    {
+        var b = v.ToByteArray(isUnsigned: true, isBigEndian: true);
+        var r = new byte[len];
+        b.CopyTo(r, len - b.Length);
+        return r;
+    }
+
+    public static byte[] Wrap(string name, byte[] payload) => Concat(Str(name), Bytes(payload));
+
+    static byte[] Str(string s) => Bytes(Encoding.ASCII.GetBytes(s));
+    static byte[] Mpint(System.Numerics.BigInteger v) => Bytes(v.ToByteArray(isUnsigned: false, isBigEndian: true));
+    static byte[] Bytes(byte[] b)
+    {
+        var r = new byte[4 + b.Length];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(r, b.Length);
+        b.CopyTo(r, 4);
+        return r;
+    }
+    static byte[] Concat(params byte[][] parts) => parts.SelectMany(x => x).ToArray();
+
+    static System.Numerics.BigInteger RandomBits(Random rnd, int bits)
+    {
+        var b = new byte[(bits + 7) / 8];
+        rnd.NextBytes(b);
+        int extra = b.Length * 8 - bits;
+        b[0] &= (byte)(0xFF >> extra);
+        b[0] |= (byte)(0x80 >> extra);
+        return new System.Numerics.BigInteger(b, isUnsigned: true, isBigEndian: true);
+    }
+
+    static System.Numerics.BigInteger RandomPrime(Random rnd, int bits)
+    {
+        while (true)
+        {
+            var c = RandomBits(rnd, bits) | 1;
+            if (IsProbablePrime(c, rnd)) return c;
+        }
+    }
+
+    static bool IsProbablePrime(System.Numerics.BigInteger n, Random rnd)
+    {
+        foreach (int sp in new[] { 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37 })
+            if (n % sp == 0) return n == sp;
+        var d = n - 1; int r = 0;
+        while (d.IsEven) { d >>= 1; r++; }
+        for (int i = 0; i < 32; i++)
+        {
+            var a = RandomBits(rnd, (int)n.GetBitLength() - 2) + 2;
+            var x = System.Numerics.BigInteger.ModPow(a, d, n);
+            if (x == 1 || x == n - 1) continue;
+            bool composite = true;
+            for (int j = 1; j < r; j++)
+            {
+                x = System.Numerics.BigInteger.ModPow(x, 2, n);
+                if (x == n - 1) { composite = false; break; }
+            }
+            if (composite) return false;
+        }
+        return true;
+    }
+}

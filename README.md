@@ -28,7 +28,7 @@ Das Passwort wird nie gespeichert. Bei der ersten SSH-Verbindung zu einem Host f
 | Keypad , und - | Num + bzw. Strg+Num + |
 | Keypad 0–9, Punkt, Enter | Ziffernblock |
 
-Die Shift-Varianten (Umschalt+F3 … F10) aus Tera Term funktionieren zusätzlich. Unter *Einstellungen → Tastenbelegung* lässt sich jede Taste umlegen. Eine VMS-Taste darf mehrere PC-Tasten haben. Die Rücktaste sendet DEL, so wie es VMS erwartet.
+Die Shift-Varianten (Umschalt+F3 … F10) aus Tera Term funktionieren zusätzlich. Unter *Einstellungen → Tastenbelegung* lässt sich jede Taste umlegen. Eine VMS-Taste darf mehrere PC-Tasten haben. Doppelklick oder Einfg weist eine PC-Taste zu, Entf oder Rechtsklick entfernt eine Zuweisung, und „Standard für diese Taste“ stellt die Grundbelegung einer einzelnen Taste wieder her. Die Änderungen gelten nach „Speichern“. Wer den Dialog mit Änderungen über das X schließt, wird gefragt. Die Rücktaste sendet DEL, so wie es VMS erwartet.
 
 Alt+F4 schließt in VmsTerm nicht das Fenster, sondern sendet F14 an VMS.
 
@@ -70,6 +70,10 @@ Aufbau:
 
 ## Hinweise zu SSH
 
-Ältere VMS-SSH-Server bieten teils nur alte Verfahren wie `ssh-dss` oder `diffie-hellman-group1-sha1` an, die SSH.NET nicht mehr unterstützt. Dann scheitert der Verbindungsaufbau mit einer Meldung zu den Algorithmen, und Telnet ist der Ausweg.
+VmsTerm verbindet sich auch mit dem alten SSH-Server von OpenVMS V7.3-2. Der bietet nur noch alte Verfahren an: Schlüsselaustausch `diffie-hellman-group1-sha1`, Host-Schlüssel `ssh-dss`, Verschlüsselung `aes128-cbc` und MAC `hmac-sha1`. Die ersten drei bringt SSH.NET selbst mit. DSA-Host-Schlüssel (`ssh-dss`) hat die Bibliothek entfernt, VmsTerm rüstet sie nach (`SshDss.cs`, Prüfung in `VmsTerm.Core/Net/DssSignature.cs`). Neuere Server handeln weiterhin moderne Verfahren aus, `ssh-dss` steht in der Liste ganz hinten.
+
+Alle 30 Sekunden schickt VmsTerm ein Keepalive-Paket, damit Firewalls die ruhende Verbindung nicht kappen.
+
+Findet VmsTerm mit einem Server gar kein gemeinsames Verfahren, nennt die Fehlermeldung die Listen beider Seiten. Dann bleibt Telnet als Ausweg.
 
 Anmeldungen mit zusätzlichen Abfragen, etwa „Passwort abgelaufen, neues Passwort", werden nicht unterstützt. In dem Fall einmal per Telnet anmelden und das Passwort dort ändern.
