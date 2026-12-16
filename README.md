@@ -1,0 +1,75 @@
+# VmsTerm
+
+Ein schlankes VT420-Terminal für OpenVMS unter Windows. Es verbindet sich per SSH oder Telnet und bringt die VMS-Tastaturbelegung mit. Es gibt nur eine Einstellungsdatei und wenige Optionen.
+
+## Start
+
+`VmsTerm.exe` ist ein einzelnes Programm ohne Installation. Die .NET-Laufzeit steckt darin. Beim Start erscheint der Verbindungsdialog. Für Verknüpfungen auf dem Desktop kann man die Verbindung auch direkt angeben:
+
+```
+VmsTerm.exe benutzer@vmshost
+VmsTerm.exe vmshost -telnet
+VmsTerm.exe vmshost -port 2222 -term vt400
+```
+
+Das Passwort wird nie gespeichert. Bei der ersten SSH-Verbindung zu einem Host fragt VmsTerm, ob es dem Host-Schlüssel vertrauen soll. Ändert sich der Schlüssel später, kommt eine Warnung.
+
+## VMS-Tasten (Standardbelegung)
+
+| VMS-Taste | PC-Taste |
+|---|---|
+| F6–F12 | F6–F12 |
+| F13, F14 | Alt+F3, Alt+F4 |
+| Help, Do | Alt+F5, Alt+F6 |
+| F17–F20 | Alt+F7 … Alt+F10 |
+| Find, Insert Here, Remove | Pos1, Einfg, Entf |
+| Select, Prev Screen, Next Screen | Ende, Bild↑, Bild↓ |
+| PF1–PF4 | Num, Num /, Num *, Num - (alternativ F1–F4) |
+| Keypad , und - | Num + bzw. Strg+Num + |
+| Keypad 0–9, Punkt, Enter | Ziffernblock |
+
+Die Shift-Varianten (Umschalt+F3 … F10) aus Tera Term funktionieren zusätzlich. Unter *Einstellungen → Tastenbelegung* lässt sich jede Taste umlegen. Eine VMS-Taste darf mehrere PC-Tasten haben. Die Rücktaste sendet DEL, so wie es VMS erwartet.
+
+Alt+F4 schließt in VmsTerm nicht das Fenster, sondern sendet F14 an VMS.
+
+## Markieren, Kopieren, Einfügen
+
+Mit der linken Maustaste ziehen markiert Text, Alt+Ziehen markiert ein Rechteck. Doppelklick markiert ein Wort, Dreifachklick die Zeile. Markierter Text liegt sofort in der Zwischenablage.
+
+Einfügen geht per Rechtsklick, mittlerer Maustaste, Strg+Umschalt+V oder Umschalt+Einfg. Längerer Text wird in kleinen Blöcken gesendet, damit der Typeahead-Puffer von VMS nicht überläuft. Die Pause dazwischen lässt sich unter *Darstellung* einstellen.
+
+Zurückblättern geht mit dem Mausrad, mit Umschalt+Bild↑/↓ oder mit Strg+Umschalt+↑/↓.
+
+## Was die Emulation kann
+
+VT420 mit 80 und 132 Spalten (DECCOLM), Scrollbereiche, Origin-Modus, Einfüge-Modus, doppelt breite und hohe Zeilen, DEC-Liniengrafik, DEC Multinational (8 Bit) und 7- und 8-Bit-Steuerzeichen. Dazu kommen selektives Löschen (DECSCA) sowie die Antworten auf DA, DSR, DECRQM und DECRQSS, die `SET TERMINAL/INQUIRE` braucht. Die Zeilenzahl ist einstellbar (Standard 24). Die Schrift passt sich der Fenstergröße an.
+
+Nicht enthalten sind der VT52-Modus, Sixel-Grafik, ladbare Zeichensätze (DECDLD), linke und rechte Ränder (DECSLRM) sowie mehrere Sitzungen in einem Fenster.
+
+## Einstellungen
+
+Alle Einstellungen liegen in `%APPDATA%\VmsTerm\settings.json`: Tastenbelegung, letzte Verbindungen, bekannte Host-Schlüssel und Darstellung. Zum Übertragen auf einen anderen PC reicht es, die Datei zu kopieren.
+
+## Selbst bauen
+
+Voraussetzung ist das .NET 8 SDK.
+
+```
+dotnet publish src/VmsTerm -c Release -r win-x64 --self-contained true ^
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true ^
+  -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish
+```
+
+Die Tests für den Terminal-Kern laufen mit `dotnet run --project tests/VmsTerm.Tests`.
+
+Aufbau:
+
+- `src/VmsTerm.Core`: VT420-Parser und Bildschirmpuffer, Tastaturcodes, Tastenbelegung, Telnet, Einstellungen. Keine Abhängigkeit von Windows.
+- `src/VmsTerm`: Windows-Oberfläche (WinForms) und SSH über die Bibliothek SSH.NET.
+- `tests/VmsTerm.Tests`: Tests ohne externe Pakete.
+
+## Hinweise zu SSH
+
+Ältere VMS-SSH-Server bieten teils nur alte Verfahren wie `ssh-dss` oder `diffie-hellman-group1-sha1` an, die SSH.NET nicht mehr unterstützt. Dann scheitert der Verbindungsaufbau mit einer Meldung zu den Algorithmen, und Telnet ist der Ausweg.
+
+Anmeldungen mit zusätzlichen Abfragen, etwa „Passwort abgelaufen, neues Passwort", werden nicht unterstützt. In dem Fall einmal per Telnet anmelden und das Passwort dort ändern.
