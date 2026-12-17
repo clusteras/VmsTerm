@@ -13,6 +13,8 @@
     <Description>Schlankes VT420-Terminal für OpenVMS</Description>
     <!-- Erlaubt das Bauen auch auf Nicht-Windows-Systemen -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- Programmsymbol; Vorlagen: Resources/icon.svg (ab 40 px) und icon-small.svg (16–32 px) -->
+    <ApplicationIcon>Resources\VmsTerm.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

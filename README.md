@@ -72,6 +72,8 @@ Aufbau:
 - `src/VmsTerm`: Windows-Oberfläche (WinForms) und SSH über die Bibliothek SSH.NET.
 - `tests/VmsTerm.Tests`: Tests ohne externe Pakete.
 
+Das Programmsymbol liegt in `src/VmsTerm/Resources/VmsTerm.ico` (16 bis 256 Pixel). Die Vorlagen dazu sind `icon.svg` (ab 40 Pixel) und `icon-small.svg` (16 bis 32 Pixel, ohne Textzeilen und mit größerem Prompt).
+
 ## Hinweise zu SSH
 
 VmsTerm verbindet sich auch mit dem alten SSH-Server von OpenVMS V7.3-2. Der bietet nur noch alte Verfahren an: Schlüsselaustausch `diffie-hellman-group1-sha1`, Host-Schlüssel `ssh-dss`, Verschlüsselung `aes128-cbc` und MAC `hmac-sha1`. Die ersten drei bringt SSH.NET selbst mit. DSA-Host-Schlüssel (`ssh-dss`) hat die Bibliothek entfernt, VmsTerm rüstet sie nach (`SshDss.cs`, Prüfung in `VmsTerm.Core/Net/DssSignature.cs`). Neuere Server handeln weiterhin moderne Verfahren aus, `ssh-dss` steht in der Liste ganz hinten.
