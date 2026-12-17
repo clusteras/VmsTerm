@@ -417,6 +417,50 @@ Test("Farbschema wird mit Namen gespeichert, auch die neuen", () =>
     finally { File.Delete(path); }
 });
 
+Test("Hervorhebungen: Attribute werden zu Farben", () =>
+{
+    var h = Highlights.CreatePreset();
+    const int Fg = 0xD2D2D2, Bg = 0x000000;
+    int f = Fg, b = Bg;
+    h.Apply(CellFlags.Bold, ref f, ref b); Eq(0xFFFF40, f, "fett gelb"); Eq(Bg, b);
+    f = Fg; b = Bg;
+    h.Apply(CellFlags.Underline | CellFlags.Bold, ref f, ref b); Eq(0x3CD23C, f, "unterstrichen vor fett");
+    f = Fg; b = Bg;
+    h.Apply(CellFlags.Reverse, ref f, ref b); Eq(Bg, f, "Feldtext"); Eq(0xF0F0F0, b, "helles Feld");
+    f = Fg; b = Bg;
+    h.Apply(CellFlags.Reverse | CellFlags.Bold, ref f, ref b); Eq(0xFFFF40, b, "gelbes Feld");
+    f = Fg; b = Bg;
+    Eq(false, h.Apply(CellFlags.Blink, ref f, ref b), "Blinken ohne Farbe blinkt weiter"); Eq(Fg, f);
+    h.Blink = "#ff00ff";
+    Eq(true, h.Apply(CellFlags.Blink, ref f, ref b), "Blinken als Farbe"); Eq(0xFF00FF, f);
+    Eq("#FF00FF", h.Blink, "Schreibweise vereinheitlicht");
+    h.Reverse = null; h.BoldReverse = null;
+    f = Fg; b = Bg;
+    h.Apply(CellFlags.Reverse, ref f, ref b); Eq(Bg, f); Eq(Fg, b, "ohne Farbe: normal invers");
+    h.Reverse = "#F0F0F0";
+    f = 0x141414; b = 0xFAFAF6; // helles Schema
+    h.Apply(CellFlags.Reverse, ref f, ref b); Eq(0x141414, f, "helles Schema: dunkler Text im hellen Feld");
+    h.Cursor = "kaputt";
+    Eq(null, h.CursorColor, "ungültige Farbe wird ignoriert");
+});
+
+Test("Hervorhebungen werden gespeichert und geladen", () =>
+{
+    var path = Path.Combine(Path.GetTempPath(), $"vmsterm-test-{Guid.NewGuid():N}.json");
+    try
+    {
+        new AppSettings { Highlights = Highlights.CreatePreset() }.Save(path);
+        var l = AppSettings.Load(path);
+        Eq(true, l.Highlights.Enabled);
+        Eq("#FFFF40", l.Highlights.Bold);
+        Eq(0x2850FF, l.Highlights.CursorColor ?? -1);
+        Eq(null, l.Highlights.Blink);
+        File.WriteAllText(path, "{ \"Colors\": \"Nord\" }");
+        Eq(false, AppSettings.Load(path).Highlights.Enabled, "alte Datei: aus");
+    }
+    finally { File.Delete(path); }
+});
+
 // ---------------------------------------------------------------- SSH: ssh-dss
 Test("ssh-dss: gültige Signatur wird angenommen, verfälschte abgelehnt", () =>
 {

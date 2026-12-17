@@ -251,10 +251,26 @@ internal sealed class TerminalControl : Control
             ? (a.Has(CellFlags.Bold) ? _palette.BoldForeground : _palette.Foreground)
             : _palette.Ansi[a.Has(CellFlags.Bold) && a.Fg < 8 ? a.Fg + 8 : a.Fg];
         bg = a.Bg == CellAttr.DefaultColor ? _palette.Background : _palette.Ansi[a.Bg];
-        if (rs && a.Fg == CellAttr.DefaultColor && a.Bg == CellAttr.DefaultColor) (fg, bg) = (bg, fg);
-        if (a.Has(CellFlags.Reverse)) (fg, bg) = (bg, fg);
+        bool plain = a.Fg == CellAttr.DefaultColor && a.Bg == CellAttr.DefaultColor;
+        bool blinkAsColor = false;
+
+        var hl = _settings.Highlights;
+        if (hl.Enabled && plain)
+        {
+            // Attribute farbig: Invers wird dabei schon aufgelöst
+            int f = fg.ToArgb() & 0xFFFFFF, b = bg.ToArgb() & 0xFFFFFF;
+            blinkAsColor = hl.Apply(a.Flags, ref f, ref b);
+            fg = Color.FromArgb(f | unchecked((int)0xFF000000));
+            bg = Color.FromArgb(b | unchecked((int)0xFF000000));
+            if (rs) (fg, bg) = (bg, fg);
+        }
+        else
+        {
+            if (rs && plain) (fg, bg) = (bg, fg);
+            if (a.Has(CellFlags.Reverse)) (fg, bg) = (bg, fg);
+        }
         if (selected) (fg, bg) = (bg, fg);
-        if (a.Has(CellFlags.Invisible) || (a.Has(CellFlags.Blink) && !_blinkOn)) fg = bg;
+        if (a.Has(CellFlags.Invisible) || (a.Has(CellFlags.Blink) && !blinkAsColor && !_blinkOn)) fg = bg;
     }
 
     private void DrawLine(Graphics g, Line line, int vr, long absRow, Color defBg)
@@ -355,6 +371,13 @@ internal sealed class TerminalControl : Control
         var rect = new Rectangle(_originX + col * cw, _originY + t.CursorRow * _cellH, cw, _cellH);
         var cell = line.Cells[col];
         ResolveColors(cell.Attr, false, out var fg, out var bg);
+
+        if (_settings.Highlights is { Enabled: true, CursorColor: { } cc })
+        {
+            // Eigene Cursorfarbe: Block in dieser Farbe, das Zeichen darin in der Hintergrundfarbe des Schemas
+            fg = Color.FromArgb(cc | unchecked((int)0xFF000000));
+            bg = _palette.Background;
+        }
 
         if (Focused)
         {

@@ -50,6 +50,10 @@ Nicht enthalten sind der VT52-Modus, Sixel-Grafik, ladbare Zeichensätze (DECDLD
 
 Unter *Einstellungen → Darstellung* stehen 14 Farbschemata zur Auswahl, mit Vorschau: Weiß, Grün oder Bernstein auf Schwarz, Schwarz auf Weiß, Weiß auf Blau sowie Campbell (Standard von Windows Terminal), Solarized Dunkel und Hell, Dracula, Nord, Gruvbox Dunkel, One Dark, Monokai und Tomorrow Night. Jedes Schema bringt seine eigenen 16 ANSI-Farben mit.
 
+### Hervorhebungen
+
+Viele VMS-Anwendungen gestalten ihre Masken mit den VT-Attributen fett, unterstrichen, blinkend und invers. Unter *Darstellung → Hervorhebungen* bekommt jedes Attribut auf Wunsch eine eigene Farbe: fett und unterstrichen eine Schriftfarbe, invers und „fett und invers“ eine Feldfarbe. Dazu kommt eine eigene Cursorfarbe. Die Vorgabe „Gelb, Grün, helle Felder“ entspricht der üblichen Darstellung solcher Masken: fett gelb, unterstrichen grün, Eingabefelder hell, fett-inverse Felder gelb, Cursor blau. Bekommt Blinken eine Farbe, blinkt der Text nicht mehr. Text, den der Host ausdrücklich färbt, bleibt unverändert.
+
 ## Einstellungen
 
 Alle Einstellungen liegen in `%APPDATA%\VmsTerm\settings.json`: Tastenbelegung, letzte Verbindungen, bekannte Host-Schlüssel und Darstellung. Zum Übertragen auf einen anderen PC reicht es, die Datei zu kopieren.

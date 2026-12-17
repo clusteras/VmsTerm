@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using VmsTerm.Core.Input;
+using VmsTerm.Core.Terminal;
 
 namespace VmsTerm.Core.Config;
 
@@ -33,6 +34,8 @@ public sealed class AppSettings
 
     public string FontFamily { get; set; } = "Consolas";
     public ColorScheme Colors { get; set; } = ColorScheme.WhiteOnBlack;
+    /// <summary>Farbige Darstellung von fett, unterstrichen, invers und Cursor.</summary>
+    public Highlights Highlights { get; set; } = new();
     public int Rows { get; set; } = 24;
     public int ScrollbackLines { get; set; } = 5000;
     public bool CopyOnSelect { get; set; } = true;
@@ -78,6 +81,7 @@ public sealed class AppSettings
             s = new AppSettings();
         }
         s.KeyMap = KeyMap.FromBindings(s.KeyBindings);
+        s.Highlights ??= new Highlights();
         s.Rows = Math.Clamp(s.Rows, 6, 72);
         s.ScrollbackLines = Math.Clamp(s.ScrollbackLines, 0, 100000);
         return s;
