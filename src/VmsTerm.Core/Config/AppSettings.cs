@@ -19,7 +19,12 @@ public sealed class ConnectionProfile
     public ConnectionProfile Clone() => (ConnectionProfile)MemberwiseClone();
 }
 
-public enum ColorScheme { WhiteOnBlack, GreenOnBlack, AmberOnBlack, BlackOnWhite }
+/// <summary>Farbschema. Gespeichert wird der Name; neue Werte nur hinten anfügen.</summary>
+public enum ColorScheme
+{
+    WhiteOnBlack, GreenOnBlack, AmberOnBlack, BlackOnWhite,
+    Campbell, SolarizedDark, SolarizedLight, Dracula, Nord, GruvboxDark, OneDark, Monokai, TomorrowNight, WhiteOnBlue,
+}
 
 public sealed class AppSettings
 {

@@ -76,6 +76,19 @@ internal sealed class TerminalControl : Control
     public void FeedFromHost(byte[] data, int count)
     {
         lock (Terminal.SyncRoot) Terminal.Feed(data.AsSpan(0, count));
+        // Sofort zeichnen statt auf den nächsten Timer-Tick zu warten (unter Windows 16–31 ms).
+        // Kommen viele Pakete hintereinander, wird nur einmal pro Durchlauf der Nachrichtenschleife gezeichnet.
+        if (Interlocked.Exchange(ref _renderQueued, 1) == 0 && !BeginInvokeSafe(RenderNow))
+            Volatile.Write(ref _renderQueued, 0);
+    }
+
+    private int _renderQueued;
+
+    private void RenderNow()
+    {
+        Volatile.Write(ref _renderQueued, 0);
+        OnRenderTick();
+        Update(); // WM_PAINT sofort ausführen, nicht erst, wenn die Nachrichtenschlange leer ist
     }
 
     /// <summary>Lokale Meldung im Terminal anzeigen (z. B. Verbindungsstatus).</summary>
@@ -769,10 +782,11 @@ internal sealed class TerminalControl : Control
         SystemSounds.Beep.Play();
     }
 
-    private void BeginInvokeSafe(Action a)
+    private bool BeginInvokeSafe(Action a)
     {
-        if (IsDisposed || !IsHandleCreated) return;
-        try { BeginInvoke(a); } catch (InvalidOperationException) { /* Fenster wird geschlossen */ }
+        if (IsDisposed || !IsHandleCreated) return false;
+        try { BeginInvoke(a); return true; }
+        catch (InvalidOperationException) { return false; /* Fenster wird geschlossen */ }
     }
 
     protected override void Dispose(bool disposing)

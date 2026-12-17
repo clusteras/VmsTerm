@@ -46,6 +46,10 @@ VT420 mit 80 und 132 Spalten (DECCOLM), Scrollbereiche, Origin-Modus, Einfüge-M
 
 Nicht enthalten sind der VT52-Modus, Sixel-Grafik, ladbare Zeichensätze (DECDLD), linke und rechte Ränder (DECSLRM) sowie mehrere Sitzungen in einem Fenster.
 
+## Farben
+
+Unter *Einstellungen → Darstellung* stehen 14 Farbschemata zur Auswahl, mit Vorschau: Weiß, Grün oder Bernstein auf Schwarz, Schwarz auf Weiß, Weiß auf Blau sowie Campbell (Standard von Windows Terminal), Solarized Dunkel und Hell, Dracula, Nord, Gruvbox Dunkel, One Dark, Monokai und Tomorrow Night. Jedes Schema bringt seine eigenen 16 ANSI-Farben mit.
+
 ## Einstellungen
 
 Alle Einstellungen liegen in `%APPDATA%\VmsTerm\settings.json`: Tastenbelegung, letzte Verbindungen, bekannte Host-Schlüssel und Darstellung. Zum Übertragen auf einen anderen PC reicht es, die Datei zu kopieren.

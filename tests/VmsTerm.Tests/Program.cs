@@ -403,6 +403,20 @@ Test("Tastenbelegung: entfernte Standardtaste bleibt nach Speichern entfernt", (
     finally { File.Delete(path); }
 });
 
+Test("Farbschema wird mit Namen gespeichert, auch die neuen", () =>
+{
+    var path = Path.Combine(Path.GetTempPath(), $"vmsterm-test-{Guid.NewGuid():N}.json");
+    try
+    {
+        new AppSettings { Colors = ColorScheme.SolarizedDark }.Save(path);
+        Eq(true, File.ReadAllText(path).Contains("\"SolarizedDark\""), "Name in der Datei");
+        Eq(ColorScheme.SolarizedDark, AppSettings.Load(path).Colors);
+        File.WriteAllText(path, "{ \"Colors\": \"AmberOnBlack\" }");
+        Eq(ColorScheme.AmberOnBlack, AppSettings.Load(path).Colors, "alte Datei");
+    }
+    finally { File.Delete(path); }
+});
+
 // ---------------------------------------------------------------- SSH: ssh-dss
 Test("ssh-dss: gültige Signatur wird angenommen, verfälschte abgelehnt", () =>
 {
