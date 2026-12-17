@@ -11,6 +11,7 @@ internal sealed class SettingsDialog : Form
     private readonly NumericUpDown _scrollback = new() { Minimum = 0, Maximum = 100000, Increment = 1000, Width = 90 };
     private readonly NumericUpDown _pasteDelay = new() { Minimum = 0, Maximum = 1000, Width = 70 };
     private readonly CheckBox _blink = new() { Text = "Cursor blinkt", AutoSize = true };
+    private readonly CheckBox _keepErased = new() { Text = "Gelöschte Bildschirme im Scrollback behalten", AutoSize = true };
     private readonly CheckBox _copyOnSelect = new() { Text = "Markierten Text sofort kopieren", AutoSize = true };
     private readonly CheckBox _rightPaste = new() { Text = "Rechtsklick fügt ein (Strg+Rechtsklick = Menü)", AutoSize = true };
     private readonly AppSettings _s;
@@ -179,6 +180,7 @@ internal sealed class SettingsDialog : Form
         _scrollback.Value = s.ScrollbackLines;
         _pasteDelay.Value = Math.Clamp(s.PasteDelayMs, 0, 1000);
         _blink.Checked = s.BlinkingCursor;
+        _keepErased.Checked = s.ScrollbackOnErase;
         _copyOnSelect.Checked = s.CopyOnSelect;
         _rightPaste.Checked = s.RightClickPastes;
 
@@ -196,6 +198,7 @@ internal sealed class SettingsDialog : Form
         Row("Zeilen:", _rows);
         Row("Scrollback (Zeilen):", _scrollback);
         Row("Pause beim Einfügen (ms):", _pasteDelay);
+        Full(_keepErased);
         Full(_blink);
         Full(_copyOnSelect);
         Full(_rightPaste);
@@ -227,6 +230,7 @@ internal sealed class SettingsDialog : Form
         s.ScrollbackLines = (int)_scrollback.Value;
         s.PasteDelayMs = (int)_pasteDelay.Value;
         s.BlinkingCursor = _blink.Checked;
+        s.ScrollbackOnErase = _keepErased.Checked;
         s.CopyOnSelect = _copyOnSelect.Checked;
         s.RightClickPastes = _rightPaste.Checked;
         _hl.Enabled = _hlEnabled.Checked;

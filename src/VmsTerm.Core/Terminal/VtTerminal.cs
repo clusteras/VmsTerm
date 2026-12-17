@@ -16,6 +16,11 @@ public sealed class VtTerminal : IVtHandler
     private Line[] _lines;
     private readonly List<Line> _scrollback = new();
     public int ScrollbackLimit { get; set; }
+    /// <summary>
+    /// Bildschirminhalt, der gelöscht wird (ganzer Bildschirm, Reset, 80/132-Umschaltung), vorher in den Scrollback
+    /// übernehmen. VMS-Masken bauen den Bildschirm per Löschen neu auf statt zu scrollen; ohne das wären ältere Masken weg.
+    /// </summary>
+    public bool ScrollbackOnErase { get; set; } = true;
     /// <summary>Anzahl der Zeilen, die oben aus dem Scrollback entfernt wurden (für stabile Auswahl-Koordinaten).</summary>
     public long ScrollbackDropped { get; private set; }
     public int ScrollbackCount => _scrollback.Count;
@@ -522,6 +527,22 @@ public sealed class VtTerminal : IVtHandler
         _lines[top] = last;
     }
 
+    /// <summary>Übernimmt den Bildschirm bis zur letzten nicht leeren Zeile in den Scrollback.</summary>
+    private void SaveScreenToScrollback()
+    {
+        if (!ScrollbackOnErase || ScrollbackLimit <= 0) return;
+        int last = Rows - 1;
+        while (last >= 0 && IsBlank(_lines[last])) last--;
+        for (int r = 0; r <= last; r++) PushScrollback(_lines[r].Clone());
+    }
+
+    private static bool IsBlank(Line l)
+    {
+        foreach (var c in l.Cells)
+            if (c.Ch != ' ' || c.Attr.Bg != CellAttr.DefaultColor || (c.Attr.Flags & CellFlags.Reverse) != 0) return false;
+        return true;
+    }
+
     private void PushScrollback(Line l)
     {
         if (ScrollbackLimit <= 0) return;
@@ -614,6 +635,8 @@ public sealed class VtTerminal : IVtHandler
         switch (mode)
         {
             case 0:
+                // ESC[H ESC[J (Löschen ab Zeile 1, Spalte 1) ist der übliche Weg, eine Maske neu aufzubauen
+                if (CursorRow == 0 && CursorCol == 0 && !selective) SaveScreenToScrollback();
                 EraseLine(0, selective);
                 for (int r = CursorRow + 1; r < Rows; r++) EraseRow(r, selective);
                 break;
@@ -622,6 +645,7 @@ public sealed class VtTerminal : IVtHandler
                 EraseLine(1, selective);
                 break;
             case 2:
+                if (!selective) SaveScreenToScrollback();
                 for (int r = 0; r < Rows; r++) EraseRow(r, selective);
                 break;
             case 3:
@@ -737,6 +761,7 @@ public sealed class VtTerminal : IVtHandler
     public void SetColumns(int cols)
     {
         if (cols != 80 && cols != 132) return;
+        SaveScreenToScrollback();
         if (cols != Cols)
         {
             Cols = cols;
@@ -915,6 +940,7 @@ public sealed class VtTerminal : IVtHandler
         BackarrowSendsBackspace = false;
         EightBitControls = false;
         _tabs = DefaultTabs(Cols);
+        SaveScreenToScrollback();
         for (int r = 0; r < Rows; r++) _lines[r].Clear(CellAttr.Default);
         CursorRow = 0;
         CursorCol = 0;

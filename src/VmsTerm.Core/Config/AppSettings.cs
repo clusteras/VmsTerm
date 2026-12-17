@@ -38,6 +38,8 @@ public sealed class AppSettings
     public Highlights Highlights { get; set; } = new();
     public int Rows { get; set; } = 24;
     public int ScrollbackLines { get; set; } = 5000;
+    /// <summary>Gelöschte Bildschirme (z. B. alte Masken) im Scrollback behalten.</summary>
+    public bool ScrollbackOnErase { get; set; } = true;
     public bool CopyOnSelect { get; set; } = true;
     public bool RightClickPastes { get; set; } = true;
     public bool BlinkingCursor { get; set; } = true;

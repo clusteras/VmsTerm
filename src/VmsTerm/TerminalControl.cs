@@ -42,7 +42,7 @@ internal sealed class TerminalControl : Control
     {
         _settings = settings;
         _palette = Palette.For(settings.Colors);
-        Terminal = new VtTerminal(80, settings.Rows, settings.ScrollbackLines);
+        Terminal = new VtTerminal(80, settings.Rows, settings.ScrollbackLines) { ScrollbackOnErase = settings.ScrollbackOnErase };
 
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                  ControlStyles.UserPaint | ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
@@ -105,6 +105,7 @@ internal sealed class TerminalControl : Control
         lock (Terminal.SyncRoot)
         {
             Terminal.ScrollbackLimit = _settings.ScrollbackLines;
+            Terminal.ScrollbackOnErase = _settings.ScrollbackOnErase;
             Terminal.SetRows(_settings.Rows);
         }
         _scrollOffset = 0;
@@ -116,6 +117,10 @@ internal sealed class TerminalControl : Control
     public void ResetTerminal()
     {
         lock (Terminal.SyncRoot) Terminal.FullReset();
+        // VMS merkt vom lokalen Reset nichts und schickt den Prompt erst nach der nächsten Eingabe.
+        // Bewusst wird hier kein Return gesendet: in einer Maske könnte das eine Aktion auslösen.
+        if (Connection?.IsConnected == true)
+            ShowLocalMessage("Terminal zurückgesetzt. Return zeigt den Prompt wieder an.");
         Invalidate();
     }
 

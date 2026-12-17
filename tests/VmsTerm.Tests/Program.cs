@@ -334,6 +334,33 @@ Test("Ausgehende Zeichen nach DEC MCS", () =>
     Eq(-1, CharSets.EncodeOutgoing('€'));
 });
 
+Test("Scrollback: gelöschter Bildschirm bleibt erhalten", () =>
+{
+    var t = T();
+    t.Feed("Maske 1\r\nZeile 2\r\nZeile 3");
+    t.Feed("\u001b[2J\u001b[HMaske 2");
+    Eq(3, t.ScrollbackCount, "drei Zeilen, ohne leere Zeilen darunter");
+    Eq("Maske 2", Row(t, 0));
+    t.Feed("\u001b[H\u001b[JMaske 3");
+    Eq(4, t.ScrollbackCount, "ESC[H ESC[J ab Zeile 1 zählt wie Bildschirm löschen");
+    t.Feed("\u001b[5;1H\u001b[J");
+    Eq(4, t.ScrollbackCount, "Löschen ab Zeile 5 übernimmt nichts");
+    t.Feed("\u001b[2J");
+    t.Feed("\u001b[2J");
+    Eq(5, t.ScrollbackCount, "leerer Bildschirm übernimmt nichts");
+    t.FullReset();
+    Eq(5, t.ScrollbackCount, "Reset eines leeren Bildschirms");
+    t.Feed("vor Reset");
+    t.FullReset();
+    Eq(6, t.ScrollbackCount, "Reset übernimmt den Bildschirm");
+    Eq("", Row(t, 0));
+
+    var off = T();
+    off.ScrollbackOnErase = false;
+    off.Feed("Text\u001b[2J");
+    Eq(0, off.ScrollbackCount, "abschaltbar");
+});
+
 // ---------------------------------------------------------------- Einstellungen & Telnet
 Test("Einstellungen speichern und laden (inkl. Tastenbelegung)", () =>
 {
