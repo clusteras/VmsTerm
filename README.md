@@ -81,3 +81,7 @@ Alle 30 Sekunden schickt VmsTerm ein Keepalive-Paket, damit Firewalls die ruhend
 Findet VmsTerm mit einem Server gar kein gemeinsames Verfahren, nennt die Fehlermeldung die Listen beider Seiten. Dann bleibt Telnet als Ausweg.
 
 Anmeldungen mit zusätzlichen Abfragen, etwa „Passwort abgelaufen, neues Passwort", werden nicht unterstützt. In dem Fall einmal per Telnet anmelden und das Passwort dort ändern.
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE).
