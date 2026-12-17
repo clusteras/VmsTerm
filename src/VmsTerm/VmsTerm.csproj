@@ -8,7 +8,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>VmsTerm</AssemblyName>
     <RootNamespace>VmsTerm</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>VmsTerm</Product>
     <Description>Schlankes VT420-Terminal für OpenVMS</Description>
     <!-- Erlaubt das Bauen auch auf Nicht-Windows-Systemen -->

@@ -70,6 +70,17 @@ dotnet publish src/VmsTerm -c Release -r win-x64 --self-contained true ^
 
 Die Tests für den Terminal-Kern laufen mit `dotnet run --project tests/VmsTerm.Tests`.
 
+### Release erstellen
+
+Ein Release baut GitHub selbst (`.github/workflows/release.yml`). Dazu die Versionsnummer in `src/VmsTerm/VmsTerm.csproj` anheben, committen und ein Tag mit derselben Nummer hochladen:
+
+```
+git tag -a v1.2.0 -m "VmsTerm 1.2.0"
+git push --follow-tags
+```
+
+Der Workflow lässt die Tests laufen, baut `VmsTerm.exe` auf Windows mit der Versionsnummer aus dem Tag und legt das Release mit der Exe, ihrer SHA-256-Prüfsumme und einer Liste der Änderungen an.
+
 Aufbau:
 
 - `src/VmsTerm.Core`: VT420-Parser und Bildschirmpuffer, Tastaturcodes, Tastenbelegung, Telnet, Einstellungen. Keine Abhängigkeit von Windows.

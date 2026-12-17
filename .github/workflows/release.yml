@@ -1,0 +1,57 @@
+# Baut VmsTerm.exe und legt ein GitHub-Release an, sobald ein Tag vX.Y.Z hochgeladen wird.
+#   git tag -a v1.2.0 -m "VmsTerm 1.2.0"
+#   git push --follow-tags
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Versionsnummer aus dem Tag
+        id: ver
+        shell: pwsh
+        run: |
+          $v = $env:TAG.TrimStart('v')
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Das Tag muss die Form vX.Y.Z haben, ist aber '$env:TAG'." }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Tests
+        run: dotnet run --project tests/VmsTerm.Tests -c Release
+
+      - name: VmsTerm.exe bauen
+        shell: pwsh
+        run: >
+          dotnet publish src/VmsTerm -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -p:DebugType=none
+          -p:Version=${{ steps.ver.outputs.version }} -o publish
+
+      - name: Prüfsumme
+        shell: pwsh
+        run: |
+          $h = (Get-FileHash publish/VmsTerm.exe -Algorithm SHA256).Hash.ToLower()
+          "$h  VmsTerm.exe" | Set-Content -Encoding ascii -NoNewline publish/VmsTerm.exe.sha256
+
+      - name: Release anlegen
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: >
+          gh release create $env:TAG publish/VmsTerm.exe publish/VmsTerm.exe.sha256
+          --title "VmsTerm $env:VERSION" --generate-notes
