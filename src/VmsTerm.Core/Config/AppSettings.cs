@@ -74,16 +74,27 @@ public sealed class AppSettings
         AppSettings s;
         try
         {
-            s = File.Exists(path)
-                ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Options) ?? new AppSettings()
-                : new AppSettings();
+            s = Read(path) ?? Normalize(new AppSettings());
         }
         catch (Exception)
         {
             // Defekte Datei: mit Standardwerten weitermachen, Datei sichern
             try { File.Copy(path, path + ".defekt", overwrite: true); } catch { /* egal */ }
-            s = new AppSettings();
+            s = Normalize(new AppSettings());
         }
+        return s;
+    }
+
+    /// <summary>Liest die Datei; null, wenn es sie nicht gibt. Defekte oder gesperrte Dateien lösen eine Ausnahme aus.</summary>
+    private static AppSettings? Read(string path) => Locked(() =>
+        File.Exists(path) && JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Options) is { } s
+            ? Normalize(s)
+            : null);
+
+    private static AppSettings Normalize(AppSettings s)
+    {
+        s.RecentConnections ??= new();
+        s.KnownHosts ??= new();
         s.KeyMap = KeyMap.FromBindings(s.KeyBindings);
         s.Highlights ??= new Highlights();
         s.Rows = Math.Clamp(s.Rows, 6, 72);
@@ -91,7 +102,60 @@ public sealed class AppSettings
         return s;
     }
 
-    public void Save(string? path = null)
+    /// <summary>
+    /// Der zuletzt gespeicherte Stand, auch wenn ihn ein anderes VmsTerm-Fenster geschrieben hat.
+    /// Lässt sich die Datei nicht lesen, gelten die eigenen Werte.
+    /// </summary>
+    public AppSettings LoadCurrent(string? path = null)
+    {
+        try { return Read(path ?? DefaultPath) ?? this; }
+        catch (Exception) { return this; }
+    }
+
+    /// <summary>Übernimmt Verbindungen und Host-Schlüssel, die andere Fenster inzwischen gespeichert haben.</summary>
+    public void RefreshConnections(string? path = null)
+    {
+        var current = LoadCurrent(path);
+        RecentConnections = current.RecentConnections;
+        KnownHosts = current.KnownHosts;
+    }
+
+    /// <summary>
+    /// Ändert diese Einstellungen und trägt dieselbe Änderung in die Datei ein. Alles andere in der Datei bleibt,
+    /// wie es ist, damit sich mehrere gleichzeitig laufende Fenster nicht gegenseitig überschreiben.
+    /// </summary>
+    public void Update(Action<AppSettings> change, string? path = null)
+    {
+        path ??= DefaultPath;
+        change(this);
+        Locked(() =>
+        {
+            AppSettings target;
+            // Nur bei fehlender oder defekter Datei den eigenen Stand schreiben. Ist sie bloß gesperrt,
+            // schlägt das Speichern fehl, statt fremde Änderungen zu verwerfen.
+            try { target = Read(path) ?? this; }
+            catch (JsonException) { target = this; }
+            if (!ReferenceEquals(target, this)) change(target);
+            target.Save(path);
+            return true;
+        });
+    }
+
+    /// <summary>Führt einen Dateizugriff aus, während kein anderes VmsTerm-Fenster zugreift.</summary>
+    private static T Locked<T>(Func<T> action)
+    {
+        using var mutex = new Mutex(false, "VmsTerm.settings");
+        try
+        {
+            if (!mutex.WaitOne(TimeSpan.FromSeconds(5)))
+                throw new IOException("Die Einstellungsdatei wird gerade von einem anderen VmsTerm-Fenster benutzt.");
+        }
+        catch (AbandonedMutexException) { /* anderes Fenster abgestürzt; die Sperre gehört jetzt uns */ }
+        try { return action(); }
+        finally { mutex.ReleaseMutex(); }
+    }
+
+    public void Save(string? path = null) => Locked(() =>
     {
         path ??= DefaultPath;
         KeyBindings = KeyMap.Bindings.ToList();
@@ -99,7 +163,8 @@ public sealed class AppSettings
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(this, Options));
         File.Move(tmp, path, overwrite: true);
-    }
+        return true;
+    });
 
     public void AddRecent(ConnectionProfile p)
     {

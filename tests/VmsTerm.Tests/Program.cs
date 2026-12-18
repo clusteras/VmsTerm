@@ -302,7 +302,7 @@ Test("Primary/Secondary DA melden VT420", () =>
     var t = T();
     var r = Replies(t);
     t.Feed("\u001b[c\u001b[>c");
-    Eq(true, r[0].StartsWith("\u001b[?64;"), "DA1");
+    Eq("\u001b[?64;1;6;9;22c", r[0], "DA1 meldet nur Umgesetztes");
     Eq("\u001b[>41;10;0c", r[1]);
 });
 
@@ -484,6 +484,78 @@ Test("Telnet: CR wird ohne Binärmodus als CR NUL gesendet", () =>
     c.RawSink = b => sent.AddRange(b);
     c.Send(new byte[] { 13, 255 });
     Eq("0D-00-FF-FF", BitConverter.ToString(sent.ToArray()));
+});
+
+Test("Telnet: Keepalive schickt IAC NOP", () =>
+{
+    var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+    listener.Start();
+    try
+    {
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        using var c = new TelnetConnection("127.0.0.1", port, "vt420", 80, 24)
+            { KeepAliveInterval = TimeSpan.FromMilliseconds(50) };
+        c.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
+        using var server = listener.AcceptTcpClient();
+        server.ReceiveTimeout = 5000;
+        var buf = new byte[10]; // 6 Bytes Aushandlung, danach zweimal IAC NOP
+        server.GetStream().ReadExactly(buf);
+        Eq("FF-FB-18-FF-FB-1F-FF-F1-FF-F1", BitConverter.ToString(buf));
+    }
+    finally { listener.Stop(); }
+});
+
+Test("Einstellungen: zwei Fenster überschreiben sich nicht", () =>
+{
+    var path = Path.Combine(Path.GetTempPath(), $"vmsterm-test-{Guid.NewGuid():N}.json");
+    try
+    {
+        new AppSettings().Save(path);
+        var a = AppSettings.Load(path);
+        var b = AppSettings.Load(path);
+
+        var map = a.KeyMap.Clone();
+        map.Assign("Ctrl+F7", VtKey.F17);
+        a.Update(s => s.KeyMap = map, path);
+        a.Update(s => s.KnownHosts["vms1:22"] = "SHA256:abc", path);
+        b.Update(s => s.AddRecent(new ConnectionProfile { Host = "vms2" }), path);
+        b.Update(s => s.WindowWidth = 900, path); // wie beim Schließen des älteren Fensters
+
+        var l = AppSettings.Load(path);
+        Eq(true, l.KeyMap.TryGet("Ctrl+F7", out _), "Tastenbelegung aus Fenster A");
+        Eq("SHA256:abc", l.KnownHosts["vms1:22"]);
+        Eq("vms2", l.RecentConnections.Single().Host);
+        Eq(900, l.WindowWidth);
+
+        Eq(false, b.KnownHosts.ContainsKey("vms1:22"));
+        b.RefreshConnections(path);
+        Eq("SHA256:abc", b.KnownHosts["vms1:22"], "Schlüssel aus Fenster A übernommen");
+
+        File.Delete(path);
+        b.Update(s => s.Rows = 30, path);
+        Eq("vms2", AppSettings.Load(path).RecentConnections.Single().Host, "gelöschte Datei: eigener Stand");
+
+        File.WriteAllText(path, "{ kaputt");
+        b.Update(s => s.Rows = 31, path);
+        Eq(31, AppSettings.Load(path).Rows, "defekte Datei: eigener Stand");
+    }
+    finally { File.Delete(path); }
+});
+
+Test("Einstellungen: gleichzeitige Änderungen gehen nicht verloren", () =>
+{
+    var path = Path.Combine(Path.GetTempPath(), $"vmsterm-test-{Guid.NewGuid():N}.json");
+    try
+    {
+        new AppSettings().Save(path);
+        Parallel.For(0, 4, w =>
+        {
+            var s = AppSettings.Load(path);
+            for (int i = 0; i < 10; i++) s.Update(x => x.KnownHosts[$"vms{w}-{i}:22"] = "x", path);
+        });
+        Eq(40, AppSettings.Load(path).KnownHosts.Count);
+    }
+    finally { File.Delete(path); }
 });
 
 Test("Tastenbelegung: entfernte Standardtaste bleibt nach Speichern entfernt", () =>

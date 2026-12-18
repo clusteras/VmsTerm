@@ -7,7 +7,7 @@ namespace VmsTerm.Core.Net;
 public sealed class TelnetConnection : IConnection
 {
     private const byte IAC = 255, DONT = 254, DO = 253, WONT = 252, WILL = 251, SB = 250, SE = 240;
-    private const byte BRK = 243;
+    private const byte BRK = 243, NOP = 241;
     private const byte OptBinary = 0, OptEcho = 1, OptSga = 3, OptTtype = 24, OptNaws = 31;
     private const byte TtypeIs = 0, TtypeSend = 1;
 
@@ -31,6 +31,9 @@ public sealed class TelnetConnection : IConnection
     public event Action<byte[], int>? DataReceived;
     public event Action<string?>? Closed;
 
+    /// <summary>Abstand der Keepalive-Pakete (IAC NOP), damit Firewalls eine ruhende Verbindung nicht trennen.</summary>
+    public TimeSpan KeepAliveInterval { get; init; } = TimeSpan.FromSeconds(30);
+
     public string Description => $"Telnet {_host}:{_port}";
     public bool IsConnected => _tcp?.Connected == true && !_closed;
 
@@ -51,6 +54,17 @@ public sealed class TelnetConnection : IConnection
         // Wir bieten Terminaltyp und Fenstergröße aktiv an.
         SendRaw(new[] { IAC, WILL, OptTtype, IAC, WILL, OptNaws });
         _ = Task.Run(ReceiveLoop);
+        _ = Task.Run(KeepAliveLoop);
+    }
+
+    private async Task KeepAliveLoop()
+    {
+        while (true)
+        {
+            await Task.Delay(KeepAliveInterval).ConfigureAwait(false);
+            if (_closed) return;
+            SendRaw(new[] { IAC, NOP });
+        }
     }
 
     private async Task ReceiveLoop()

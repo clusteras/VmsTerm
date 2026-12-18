@@ -104,6 +104,7 @@ internal sealed class MainForm : Form
 
     private void ShowConnectDialog(ConnectionProfile? preset = null)
     {
+        _settings.RefreshConnections();
         using var dlg = new ConnectDialog(_settings, preset);
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
         _ = Connect(dlg.Profile, dlg.Password);
@@ -174,8 +175,7 @@ internal sealed class MainForm : Form
         _conn = c;
         _term.Connection = c;
         _connLabel.Text = $"Verbunden: {c.Description}";
-        _settings.AddRecent(p);
-        SaveSettings();
+        UpdateSettings(s => s.AddRecent(p));
         _term.Focus();
     }
 
@@ -209,6 +209,7 @@ internal sealed class MainForm : Form
         var id = $"{p.Host.ToLowerInvariant()}:{p.Port}";
         return (bool)Invoke(new Func<bool>(() =>
         {
+            _settings.RefreshConnections(); // Schlüssel kann in einem anderen Fenster bestätigt worden sein
             if (_settings.KnownHosts.TryGetValue(id, out var known))
             {
                 if (known == fingerprint) return true;
@@ -229,8 +230,7 @@ internal sealed class MainForm : Form
                     "VmsTerm – Unbekannter Host", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (r != DialogResult.Yes) return false;
             }
-            _settings.KnownHosts[id] = fingerprint;
-            SaveSettings();
+            UpdateSettings(s => s.KnownHosts[id] = fingerprint);
             return true;
         }));
     }
@@ -241,19 +241,17 @@ internal sealed class MainForm : Form
 
     private void ShowKeyMap()
     {
-        using var dlg = new KeyMapDialog(_settings.KeyMap);
+        using var dlg = new KeyMapDialog(_settings.LoadCurrent().KeyMap);
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        _settings.KeyMap = dlg.Result;
-        SaveSettings();
+        UpdateSettings(s => s.KeyMap = dlg.Result);
     }
 
     private void ShowSettings()
     {
-        using var dlg = new SettingsDialog(_settings);
+        using var dlg = new SettingsDialog(_settings.LoadCurrent());
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        dlg.ApplyTo(_settings);
+        UpdateSettings(dlg.ApplyTo);
         _term.ApplySettings();
-        SaveSettings();
     }
 
     private void ShowHelp()
@@ -295,20 +293,22 @@ internal sealed class MainForm : Form
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (r != DialogResult.Yes) { e.Cancel = true; return; }
         }
-        _settings.WindowMaximized = WindowState == FormWindowState.Maximized;
-        if (WindowState == FormWindowState.Normal)
+        UpdateSettings(s =>
         {
-            _settings.WindowWidth = Width;
-            _settings.WindowHeight = Height;
-        }
-        SaveSettings();
+            s.WindowMaximized = WindowState == FormWindowState.Maximized;
+            if (WindowState == FormWindowState.Normal)
+            {
+                s.WindowWidth = Width;
+                s.WindowHeight = Height;
+            }
+        });
         Disconnect(null);
         base.OnFormClosing(e);
     }
 
-    private void SaveSettings()
+    private void UpdateSettings(Action<AppSettings> change)
     {
-        try { _settings.Save(); }
+        try { _settings.Update(change); }
         catch (Exception ex)
         {
             MessageBox.Show(this, "Einstellungen konnten nicht gespeichert werden:\n" + ex.Message, "VmsTerm",

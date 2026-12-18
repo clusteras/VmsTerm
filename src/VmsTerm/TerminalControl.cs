@@ -516,6 +516,9 @@ internal sealed class TerminalControl : Control
         var code = keyData & Keys.KeyCode;
         bool ctrl = (keyData & Keys.Control) != 0, shift = (keyData & Keys.Shift) != 0, alt = (keyData & Keys.Alt) != 0;
 
+        // Esc bricht ein laufendes Einfügen ab und geht dann nicht an den Host
+        if (code == Keys.Escape && !ctrl && !shift && !alt && _pasteCts is not null) { CancelPaste(); return true; }
+
         // 1. Belegung der VMS-Tasten hat Vorrang
         if (_settings.KeyMap.TryGet(name, out var vt))
         {
@@ -573,6 +576,7 @@ internal sealed class TerminalControl : Control
         char c = e.KeyChar;
         int b = CharSets.EncodeOutgoing(c);
         if (b < 0) { Beep(); e.Handled = true; return; }
+        if (b is 3 or 25) CancelPaste(); // Strg+C und Strg+Y brechen auch ein laufendes Einfügen ab
         SendBytes(new[] { (byte)b });
         e.Handled = true;
     }
@@ -790,14 +794,21 @@ internal sealed class TerminalControl : Control
         catch (System.Runtime.InteropServices.ExternalException) { /* Zwischenablage gerade belegt */ }
     }
 
+    /// <summary>Gesetzt, solange Text eingefügt wird.</summary>
     private CancellationTokenSource? _pasteCts;
+
+    private void CancelPaste()
+    {
+        _pasteCts?.Cancel();
+        _pasteCts = null;
+    }
 
     public async void Paste()
     {
         string text;
         try { text = Clipboard.ContainsText() ? Clipboard.GetText() : ""; }
         catch (System.Runtime.InteropServices.ExternalException) { return; }
-        if (text.Length == 0 || Connection is null) return;
+        if (text.Length == 0 || Connection is not { } conn) return;
 
         text = text.Replace("\r\n", "\r").Replace('\n', '\r');
         var bytes = new List<byte>(text.Length);
@@ -808,20 +819,22 @@ internal sealed class TerminalControl : Control
             else bytes.Add((byte)'?');
         }
 
-        _pasteCts?.Cancel();
+        CancelPaste();
         var cts = _pasteCts = new CancellationTokenSource();
         ScrollToBottom();
         int chunk = Math.Max(1, _settings.PasteChunkSize);
         var data = bytes.ToArray();
-        for (int i = 0; i < data.Length && !cts.IsCancellationRequested; i += chunk)
+        // Endet auch beim Trennen: der Rest darf nicht in einer neuen Sitzung landen
+        for (int i = 0; i < data.Length && !cts.IsCancellationRequested && ReferenceEquals(Connection, conn); i += chunk)
         {
-            Connection?.Send(data.AsSpan(i, Math.Min(chunk, data.Length - i)));
+            conn.Send(data.AsSpan(i, Math.Min(chunk, data.Length - i)));
             if (_settings.PasteDelayMs > 0 && i + chunk < data.Length)
             {
                 try { await Task.Delay(_settings.PasteDelayMs, cts.Token); }
                 catch (TaskCanceledException) { return; }
             }
         }
+        if (ReferenceEquals(_pasteCts, cts)) _pasteCts = null;
     }
 
     private void ShowContextMenu(Point p)

@@ -48,7 +48,7 @@ Unter *Einstellungen → Tastenbelegung* lässt sich jede Taste umlegen, und ein
 
 Ziehen mit der linken Maustaste markiert Text, Alt+Ziehen ein Rechteck. Doppelklick markiert ein Wort, Dreifachklick die Zeile. Markierter Text liegt sofort in der Zwischenablage.
 
-Eingefügt wird per Rechtsklick, mittlerer Maustaste, Strg+Umschalt+V oder Umschalt+Einfg. Das Kontextmenü öffnet Strg+Rechtsklick. Längerer Text geht in kleinen Blöcken hinaus, damit der Typeahead-Puffer von VMS nicht überläuft. Die Pause zwischen den Blöcken ist unter *Einstellungen → Darstellung* einstellbar.
+Eingefügt wird per Rechtsklick, mittlerer Maustaste, Strg+Umschalt+V oder Umschalt+Einfg. Das Kontextmenü öffnet Strg+Rechtsklick. Längerer Text geht in kleinen Blöcken hinaus, damit der Typeahead-Puffer von VMS nicht überläuft. Die Pause zwischen den Blöcken ist unter *Einstellungen → Darstellung* einstellbar. Esc, Strg+C oder Strg+Y brechen ein laufendes Einfügen ab. Esc geht dabei nicht an VMS.
 
 ## Zurückblättern und Zurücksetzen
 
@@ -79,6 +79,8 @@ Nicht enthalten sind der VT52-Modus, Sixel-Grafik, ladbare Zeichensätze (DECDLD
 ## Einstellungsdatei
 
 Alle Einstellungen liegen in `%APPDATA%\VmsTerm\settings.json`: Tastenbelegung, letzte Verbindungen, bekannte Host-Schlüssel und Darstellung. Für einen anderen PC reicht es, diese Datei zu kopieren.
+
+Mehrere VmsTerm-Fenster können die Datei gemeinsam nutzen: Jedes Fenster speichert nur, was dort geändert wurde. Ein bereits offenes Fenster übernimmt eine neue Tastenbelegung oder Darstellung aus einem anderen Fenster erst nach einem Neustart.
 
 ## Entwicklung
 

@@ -853,8 +853,10 @@ public sealed partial class VtTerminal : IVtHandler
     // =====================================================================
 
     private void SendPrimaryDA() =>
-        // VT420 mit 132 Spalten, Drucker, sel. Löschen, UDK, NRCS, Technik-Zeichensatz, Fenster, ...
-        SendReply("\u001b[?64;1;2;6;7;8;9;15;18;21;22;28;29c");
+        // VT420 mit 132 Spalten (1), selektivem Löschen (6), nationalen Zeichensätzen (9) und Farbe (22).
+        // Nur melden, was umgesetzt ist: Drucker (2), DECDLD (7), UDK (8), Technik-Zeichensatz (15),
+        // horizontales Scrollen (21) und Rechteck-Operationen (28) fehlen.
+        SendReply("\u001b[?64;1;6;9;22c");
 
     private void DeviceStatus(int code)
     {
