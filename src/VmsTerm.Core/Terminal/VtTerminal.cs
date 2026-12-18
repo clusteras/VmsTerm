@@ -6,7 +6,7 @@ namespace VmsTerm.Core.Terminal;
 /// VT420-Emulation: verarbeitet den Datenstrom vom Host und hält den Bildschirminhalt.
 /// Alle Zugriffe von außen müssen unter <see cref="SyncRoot"/> erfolgen.
 /// </summary>
-public sealed class VtTerminal : IVtHandler
+public sealed partial class VtTerminal : IVtHandler
 {
     public object SyncRoot { get; } = new();
 
@@ -144,6 +144,7 @@ public sealed class VtTerminal : IVtHandler
 
     public void Print(byte b)
     {
+        if (_statusActive) { StatusBuffer.Print(b); return; }
         char c;
         if (_singleShift >= 0)
         {
@@ -164,6 +165,7 @@ public sealed class VtTerminal : IVtHandler
 
     public void Execute(byte b)
     {
+        if (_statusActive && StatusExecute(b)) return;
         switch (b)
         {
             case 0x07: Bell?.Invoke(); break;
@@ -189,6 +191,7 @@ public sealed class VtTerminal : IVtHandler
 
     public void EscDispatch(string im, byte final)
     {
+        if (_statusActive && StatusEsc(im, final)) return;
         char f = (char)final;
         if (im.Length == 0)
         {
@@ -244,6 +247,7 @@ public sealed class VtTerminal : IVtHandler
 
     public void CsiDispatch(char pm, IReadOnlyList<int> p, string im, byte final)
     {
+        if (_statusActive && StatusCsi(pm, p, im, final)) return;
         char f = (char)final;
         int P(int i, int def = 1) => i < p.Count && p[i] > 0 ? p[i] : def;
         int P0(int i) => i < p.Count && p[i] >= 0 ? p[i] : 0;
@@ -333,6 +337,12 @@ public sealed class VtTerminal : IVtHandler
             case "$" when f == 'p': // DECRQM
                 ReportMode(pm == '?', P0(0));
                 break;
+            case "$" when f == '}': // DECSASD
+                SelectActiveDisplay(P0(0));
+                break;
+            case "$" when f == '~': // DECSSDT
+                SelectStatusDisplayType(P0(0));
+                break;
             case "$" when f == '|': // DECSCPP
                 SetColumns(P0(0) == 132 ? 132 : 80);
                 break;
@@ -349,7 +359,9 @@ public sealed class VtTerminal : IVtHandler
                 "r" => $"{_top + 1};{_bottom + 1}r",
                 "\"p" => EightBitControls ? "64;0\"p" : "64;1\"p",
                 "\"q" => _attr.Has(CellFlags.Protected) ? "1\"q" : "0\"q",
-                "m" => SgrString() + "m",
+                "m" => (_statusActive ? StatusBuffer : this).SgrString() + "m",
+                "$}" => (_statusActive ? 1 : 0) + "$}",
+                "$~" => _statusType + "$~",
                 _ => null,
             };
             SendReply(answer is null ? "\u001bP0$r\u001b\\" : $"\u001bP1$r{answer}\u001b\\");
@@ -767,6 +779,7 @@ public sealed class VtTerminal : IVtHandler
             Cols = cols;
             foreach (var l in _lines) l.Resize(cols);
             _tabs = DefaultTabs(cols);
+            _status?.SetColumns(cols);
         }
         _top = 0;
         _bottom = Rows - 1;
@@ -929,12 +942,14 @@ public sealed class VtTerminal : IVtHandler
         _attr = CellAttr.Default;
         DefaultCharsets();
         _saved = default;
+        _statusActive = false;
         _pendingWrap = false;
     }
 
     public void FullReset()
     {
         SoftReset();
+        ResetStatusDisplay();
         NewLineMode = false;
         ReverseScreen = false;
         BackarrowSendsBackspace = false;

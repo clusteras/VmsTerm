@@ -22,6 +22,7 @@ internal sealed class TerminalControl : Control
     private long _lastVersion = -1;
     private long _lastTotalLines;
     private string _lastStatus = "";
+    private bool _hostStatusShown;
     private bool _blinkOn = true;
     private DateTime _lastBell;
 
@@ -136,16 +137,21 @@ internal sealed class TerminalControl : Control
     {
         long version, total;
         int sbCount;
+        bool hostStatus;
         string status;
         lock (Terminal.SyncRoot)
         {
             version = Terminal.Version;
             sbCount = Terminal.ScrollbackCount;
+            hostStatus = Terminal.HostStatusLine is not null;
             total = Terminal.ScrollbackDropped + sbCount;
             status = $"{Terminal.Cols}×{Terminal.Rows}" +
                      (Terminal.KeypadApplication ? "  ·  Keypad: Anwendung" : "  ·  Keypad: Ziffern") +
                      (Terminal.CursorKeysApplication ? "  ·  Cursor: Anwendung" : "");
         }
+
+        // Die Statuszeile des Hosts braucht unten eine zusätzliche Zeile
+        if (hostStatus != _hostStatusShown) Refit();
 
         if (version != _lastVersion)
         {
@@ -181,7 +187,12 @@ internal sealed class TerminalControl : Control
     {
         var area = TextArea;
         int cols, rows;
-        lock (Terminal.SyncRoot) { cols = Terminal.Cols; rows = Terminal.Rows; }
+        lock (Terminal.SyncRoot)
+        {
+            cols = Terminal.Cols;
+            _hostStatusShown = Terminal.HostStatusLine is not null;
+            rows = Terminal.Rows + (_hostStatusShown ? 1 : 0);
+        }
 
         float lo = 4, hi = 160, best = 4;
         for (int i = 0; i < 14; i++)
@@ -243,6 +254,10 @@ internal sealed class TerminalControl : Control
                 var line = t.GetLine(idx);
                 DrawLine(g, line, vr, baseAbs + idx, defBg);
             }
+
+            // Statuszeile des Hosts: bleibt beim Zurückblättern stehen und gehört nicht zur Auswahl
+            if (_hostStatusShown && t.HostStatusLine is { } statusLine)
+                DrawLine(g, statusLine, t.Rows, -1, defBg);
 
             if (_scrollOffset == 0 && t.CursorVisible)
                 DrawCursor(g, t);

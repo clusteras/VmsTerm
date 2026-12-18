@@ -70,7 +70,7 @@ Die Vorgabe „Gelb, Grün, helle Felder“ entspricht der verbreiteten Darstell
 
 ## Was die Emulation kann
 
-VT420 mit 80 und 132 Spalten (DECCOLM), Scrollbereiche, Origin-Modus, Einfüge-Modus, doppelt breite und hohe Zeilen, DEC-Liniengrafik, DEC Multinational (8 Bit) sowie 7- und 8-Bit-Steuerzeichen. Dazu kommen selektives Löschen (DECSCA) und die Antworten auf DA, DSR, DECRQM und DECRQSS, die `SET TERMINAL/INQUIRE` braucht.
+VT420 mit 80 und 132 Spalten (DECCOLM), Scrollbereiche, Origin-Modus, Einfüge-Modus, doppelt breite und hohe Zeilen, vom Host beschreibbare Statuszeile (DECSSDT, DECSASD), DEC-Liniengrafik, DEC Multinational (8 Bit) sowie 7- und 8-Bit-Steuerzeichen. Dazu kommen selektives Löschen (DECSCA) und die Antworten auf DA, DSR, DECRQM und DECRQSS, die `SET TERMINAL/INQUIRE` braucht.
 
 Nicht enthalten sind der VT52-Modus, Sixel-Grafik, ladbare Zeichensätze (DECDLD), linke und rechte Ränder (DECSLRM) und mehrere Sitzungen in einem Fenster.
 

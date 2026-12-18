@@ -196,6 +196,38 @@ Test("DECSC / DECRC sichern Position und Attribute", () =>
     Eq(true, t.ScreenLine(2).Cells[6].Attr.Has(CellFlags.Bold));
 });
 
+Test("Host-Statuszeile (DECSSDT/DECSASD) lässt Bildschirm, Cursor und Attribute unberührt", () =>
+{
+    var t = T(132, 24);
+    t.Feed("\u001b[1;1H\u001b#3KOBLENZ\u001b[2;1H\u001b#4KOBLENZ\u001b[12;1HPROMPT> cd hoog_bde\r\n");
+    t.Feed("\u001b[2$~\u001b[1$}\u001b[1;1H\u001b[7mNODE::DISK:[DIR]\u001b[0$}\r\nPROMPT> ");
+    Eq("KOBLENZ", Row(t, 0));
+    Eq("KOBLENZ", Row(t, 1));
+    Eq("PROMPT>", Row(t, 13));
+    Eq(CellFlags.None, t.ScreenLine(13).Cells[0].Attr.Flags);
+    Eq("NODE::DISK:[DIR]", t.HostStatusLine!.GetText().TrimEnd());
+    Eq(true, t.HostStatusLine.Cells[0].Attr.Has(CellFlags.Reverse));
+});
+
+Test("Host-Statuszeile: zu langer Text, Zeilenvorschub, Abschalten und Reset", () =>
+{
+    var t = T();
+    var replies = Replies(t);
+    t.Feed("main\u001b[2$~\u001b[1$}" + new string('s', 100) + "\r\nAB\u001b[K\u001bP$q$}\u001b\\");
+    Eq("AB", t.HostStatusLine!.GetText().TrimEnd());
+    Eq("\u001bP1$r1$}\u001b\\", replies[^1]);
+    Eq("main", Row(t, 0)); Eq(0, t.CursorRow); Eq(4, t.CursorCol);
+    t.Feed("\u001b[0$~X");
+    Eq(true, t.HostStatusLine is null);
+    Eq("mainX", Row(t, 0), "Abschalten kehrt zum Hauptbildschirm zurück");
+    t.Feed("\u001b[2$~\u001b[1$}status\u001b[!pY");
+    Eq("mainXY", Row(t, 0), "Soft-Reset kehrt zum Hauptbildschirm zurück");
+    t.Feed("\u001b[?3h\u001b[1$}\u001b[120GZ\u001b[0$}");
+    Eq('Z', t.HostStatusLine!.Cells[119].Ch, "132 Spalten");
+    t.Feed("\u001bc");
+    Eq(true, t.HostStatusLine is null);
+});
+
 Test("Selektives Löschen respektiert DECSCA", () =>
 {
     var t = T();
