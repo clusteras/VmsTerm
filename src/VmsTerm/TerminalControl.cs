@@ -23,6 +23,11 @@ internal sealed class TerminalControl : Control
     private long _lastTotalLines;
     private string _lastStatus = "";
     private bool _hostStatusShown;
+
+    /// <summary>Höhe des Streifens für die Statuszeile des Hosts (0 = nicht sichtbar).</summary>
+    private int _statusStripH;
+    /// <summary>Platz im Streifen zusätzlich zur Textzeile: Trennlinie und Abstand darüber und darunter.</summary>
+    private const int StatusStripExtra = 7;
     private bool _blinkOn = true;
     private DateTime _lastBell;
 
@@ -150,7 +155,7 @@ internal sealed class TerminalControl : Control
                      (Terminal.CursorKeysApplication ? "  ·  Cursor: Anwendung" : "");
         }
 
-        // Die Statuszeile des Hosts braucht unten eine zusätzliche Zeile
+        // Die Statuszeile des Hosts braucht unten einen eigenen Streifen
         if (hostStatus != _hostStatusShown) Refit();
 
         if (version != _lastVersion)
@@ -174,7 +179,7 @@ internal sealed class TerminalControl : Control
     // Layout und Schrift
     // =====================================================================
 
-    private Rectangle TextArea => new(0, 0, Math.Max(1, ClientSize.Width - _scrollBar.Width), Math.Max(1, ClientSize.Height));
+    private Rectangle TextArea => new(0, 0, Math.Max(1, ClientSize.Width - _scrollBar.Width), Math.Max(1, ClientSize.Height - _statusStripH));
 
     protected override void OnResize(EventArgs e)
     {
@@ -185,21 +190,24 @@ internal sealed class TerminalControl : Control
     /// <summary>Wählt die größte Schrift, bei der Spalten × Zeilen in das Fenster passen.</summary>
     public void Refit()
     {
-        var area = TextArea;
         int cols, rows;
         lock (Terminal.SyncRoot)
         {
             cols = Terminal.Cols;
             _hostStatusShown = Terminal.HostStatusLine is not null;
-            rows = Terminal.Rows + (_hostStatusShown ? 1 : 0);
+            rows = Terminal.Rows;
         }
+        // Die Schrift muss für Bildschirm und Statusstreifen zusammen passen
+        int fitWidth = TextArea.Width;
+        int fitRows = rows + (_hostStatusShown ? 1 : 0);
+        int fitHeight = ClientSize.Height - (_hostStatusShown ? StatusStripExtra : 0);
 
         float lo = 4, hi = 160, best = 4;
         for (int i = 0; i < 14; i++)
         {
             float mid = (lo + hi) / 2;
             var (w, h) = Measure(mid);
-            if (w * cols <= area.Width && h * rows <= area.Height) { best = mid; lo = mid; }
+            if (w * cols <= fitWidth && h * fitRows <= fitHeight) { best = mid; lo = mid; }
             else hi = mid;
         }
 
@@ -215,6 +223,11 @@ internal sealed class TerminalControl : Control
         _runsOk = TextRenderer.MeasureText("WWWWWWWWWW", _font, big, f).Width == _cellW * 10 &&
                   TextRenderer.MeasureText("WWWWWWWWWW", _fontBold, big, f).Width == _cellW * 10;
 
+        // Der Streifen liegt über die ganze Breite unter Bildschirm und Rollbalken
+        _statusStripH = _hostStatusShown ? _cellH + StatusStripExtra : 0;
+        Padding = new Padding(0, 0, 0, _statusStripH); // verkürzt den angedockten Rollbalken
+
+        var area = TextArea;
         _originX = Math.Max(0, (area.Width - cols * _cellW) / 2);
         _originY = Math.Max(0, (area.Height - rows * _cellH) / 2);
         Invalidate();
@@ -252,12 +265,18 @@ internal sealed class TerminalControl : Control
                 int idx = vr - _scrollOffset;
                 if (idx < -sb) continue;
                 var line = t.GetLine(idx);
-                DrawLine(g, line, vr, baseAbs + idx, defBg);
+                DrawLine(g, line, _originY + vr * _cellH, baseAbs + idx, defBg);
             }
 
             // Statuszeile des Hosts: bleibt beim Zurückblättern stehen und gehört nicht zur Auswahl
-            if (_hostStatusShown && t.HostStatusLine is { } statusLine)
-                DrawLine(g, statusLine, t.Rows, -1, defBg);
+            if (_statusStripH > 0 && t.HostStatusLine is { } statusLine)
+            {
+                int top = ClientSize.Height - _statusStripH;
+                using (var b = new SolidBrush(defBg)) g.FillRectangle(b, 0, top, ClientSize.Width, _statusStripH);
+                using (var p = new Pen(t.ReverseScreen ? _palette.Background : _palette.Foreground))
+                    g.DrawLine(p, 0, top, ClientSize.Width, top);
+                DrawLine(g, statusLine, top + 4, -1, defBg);
+            }
 
             if (_scrollOffset == 0 && t.CursorVisible)
                 DrawCursor(g, t);
@@ -293,9 +312,8 @@ internal sealed class TerminalControl : Control
         if (a.Has(CellFlags.Invisible) || (a.Has(CellFlags.Blink) && !blinkAsColor && !_blinkOn)) fg = bg;
     }
 
-    private void DrawLine(Graphics g, Line line, int vr, long absRow, Color defBg)
+    private void DrawLine(Graphics g, Line line, int y, long absRow, Color defBg)
     {
-        int y = _originY + vr * _cellH;
         int cols = Math.Min(line.Cells.Length, Terminal.Cols);
         bool wide = line.Size != LineSize.Normal;
         if (wide) cols = Math.Min(cols, Terminal.Cols / 2);
@@ -614,6 +632,7 @@ internal sealed class TerminalControl : Control
 
         if (e.Button == MouseButtons.Left)
         {
+            if (e.Y >= ClientSize.Height - _statusStripH) return; // Statuszeile ist nicht markierbar
             var hit = HitTest(e.Location);
             if (e.Clicks == 2) { SelectWord(hit); return; }
             if (e.Clicks >= 3) { SelectLine(hit.Row); return; }
@@ -654,7 +673,7 @@ internal sealed class TerminalControl : Control
         base.OnMouseMove(e);
         if (!_selecting) return;
         if (e.Y < 0) ScrollBy(1);
-        else if (e.Y > ClientSize.Height) ScrollBy(-1);
+        else if (e.Y > ClientSize.Height - _statusStripH) ScrollBy(-1);
         var hit = HitTest(e.Location);
         if (hit != _selEnd) { _selEnd = hit; Invalidate(); }
     }
