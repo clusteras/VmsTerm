@@ -144,7 +144,7 @@ public sealed partial class VtTerminal : IVtHandler
 
     public void Print(byte b)
     {
-        if (_statusActive) { StatusBuffer.Print(b); return; }
+        if (_statusActive) { StatusPrint(b); return; }
         char c;
         if (_singleShift >= 0)
         {

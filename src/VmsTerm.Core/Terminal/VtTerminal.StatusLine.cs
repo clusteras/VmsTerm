@@ -10,6 +10,7 @@ public sealed partial class VtTerminal
     /// <summary>Einzeiliges Terminal als Puffer der Statuszeile; entsteht bei der ersten Benutzung.</summary>
     private VtTerminal? _status;
     private bool _statusActive;
+    private bool _statusSelected; // gerade ausgewählt, noch nichts geschrieben
     private int _statusType; // 0 = keine, 1 = Anzeige des Terminals, 2 = vom Host beschreibbar
 
     /// <summary>Die Statuszeile des Hosts oder null, wenn keine anzuzeigen ist.</summary>
@@ -19,7 +20,9 @@ public sealed partial class VtTerminal
 
     private void SelectActiveDisplay(int mode)
     {
-        if (mode is 0 or 1) _statusActive = mode == 1;
+        if (mode is not (0 or 1)) return;
+        _statusSelected = mode == 1 && !_statusActive;
+        _statusActive = mode == 1;
     }
 
     private void SelectStatusDisplayType(int type)
@@ -39,6 +42,16 @@ public sealed partial class VtTerminal
 
     // Die folgenden Methoden geben true zurück, wenn die Funktion für die Statuszeile erledigt (oder dort
     // wirkungslos) ist. Alles Übrige, etwa Modi, Berichte und Reset, betrifft weiterhin das ganze Terminal.
+
+    private void StatusPrint(byte b)
+    {
+        // Prozeduren schreiben den neuen Text oft ab Spalte 1, ohne den alten zu löschen. Das VT420 löscht hier
+        // nicht von sich aus; ohne diese Abweichung blieben Reste eines längeren Textes stehen. Beginnt die
+        // Ausgabe weiter rechts, wird nur ein Teil aktualisiert und der Rest bleibt.
+        if (_statusSelected && StatusBuffer.CursorCol == 0) StatusBuffer._lines[0].Clear(CellAttr.Default);
+        _statusSelected = false;
+        StatusBuffer.Print(b);
+    }
 
     private bool StatusExecute(byte b)
     {
@@ -70,7 +83,7 @@ public sealed partial class VtTerminal
         char f = (char)final;
         bool own = (pm, im) switch
         {
-            ('\0', "") => "@CDGHIJKPXZ`abfgmsu".Contains(f),
+            ('\0', "") => "@CDGHIJKLMPXZ`abfgmsu".Contains(f),
             ('?', "") => f is 'J' or 'K',
             ('\0', "\"") => f == 'q',
             _ => false,
@@ -80,6 +93,6 @@ public sealed partial class VtTerminal
         if (own) { StatusBuffer.CsiDispatch(pm, p, im, final); return true; }
 
         // Zeilenbewegung, Scrollen und Ränder gibt es in einer einzelnen Zeile nicht
-        return pm == '\0' && im.Length == 0 && "ABEFLMSTder".Contains(f);
+        return pm == '\0' && im.Length == 0 && "ABEFSTder".Contains(f);
     }
 }

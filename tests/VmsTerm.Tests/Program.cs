@@ -209,6 +209,20 @@ Test("Host-Statuszeile (DECSSDT/DECSASD) lässt Bildschirm, Cursor und Attribute
     Eq(true, t.HostStatusLine.Cells[0].Attr.Has(CellFlags.Reverse));
 });
 
+Test("Host-Statuszeile: neuer Text ersetzt den alten, Teilaktualisierung bleibt möglich", () =>
+{
+    var t = T();
+    string St() => t.HostStatusLine!.GetText().TrimEnd();
+    t.Feed("\u001b[2$~\u001b[1$}\u001b[1;1H\u001b[7mNODE: [LANG.VERZEICHNIS]\u001b[0$}");
+    t.Feed("\u001b[1$}\u001b[1;1H\u001b[7mNODE:\u001b[1;7H[KURZ]\u001b[0$}");
+    Eq("NODE: [KURZ]", St());
+    Eq(false, t.HostStatusLine!.Cells[15].Attr.Has(CellFlags.Reverse), "kein inverser Rest");
+    t.Feed("\u001b[1$}\u001b[1;7H[NEU!]\u001b[0$}");
+    Eq("NODE: [NEU!]", St(), "Teilaktualisierung");
+    t.Feed("\u001b[1$}\u001b[M\u001b[0$}");
+    Eq("", St(), "DL leert die Zeile");
+});
+
 Test("Host-Statuszeile: zu langer Text, Zeilenvorschub, Abschalten und Reset", () =>
 {
     var t = T();
