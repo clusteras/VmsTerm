@@ -62,6 +62,8 @@ Unter *Einstellungen → Darstellung* stehen Schriftart, Zeilenzahl (Standard 24
 
 Es gibt 14 Farbschemata mit Vorschau: Weiß, Grün oder Bernstein auf Schwarz, Schwarz auf Weiß, Weiß auf Blau, Campbell (der Standard von Windows Terminal), Solarized Dunkel und Hell, Dracula, Nord, Gruvbox Dunkel, One Dark, Monokai und Tomorrow Night. Jedes Schema hat seine eigenen 16 ANSI-Farben.
 
+Manche Anwendungen lassen beim Verlassen einer Maske die inverse Darstellung eingeschaltet. VmsTerm erkennt den folgenden Prompt und zeigt ihn normal an, sofern er ohne Leerzeichen auskommt und auf `>` oder `$` endet. Abschalten lässt sich das mit „Prompt nach Masken normal darstellen“.
+
 ### Hervorhebungen
 
 Viele VMS-Anwendungen gestalten ihre Masken mit den VT-Attributen fett, unterstrichen, blinkend und invers. Im Bereich *Hervorhebungen* bekommt jedes Attribut auf Wunsch eine eigene Farbe: fett, unterstrichen und blinkend eine Schriftfarbe, invers sowie fett und invers eine Feldfarbe. Dazu kommt eine eigene Cursorfarbe.

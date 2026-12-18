@@ -242,6 +242,38 @@ Test("Host-Statuszeile: zu langer Text, Zeilenvorschub, Abschalten und Reset", (
     Eq(true, t.HostStatusLine is null);
 });
 
+Test("Prompt nach einer Maske erscheint ohne deren Attribute", () =>
+{
+    var t = T();
+    CellFlags At(int r, int c) => t.ScreenLine(r).Cells[c].Attr.Flags;
+    t.Feed("\u001b[5;1H\u001b[1;7mFELD\u001b[10;1H\r\nAS2ED_");
+    t.Feed("TEST> ");
+    Eq(CellFlags.None, At(10, 0)); Eq(CellFlags.None, At(10, 11));
+    Eq(CellFlags.Bold | CellFlags.Reverse, At(4, 0), "Maske bleibt unverändert");
+    t.Feed("dir\r\nDatei");
+    Eq(CellFlags.None, At(10, 12)); Eq(CellFlags.None, At(11, 0), "Ausgabe danach");
+    t.Feed("\u001b[7m\r\n$ ");
+    Eq(CellFlags.None, At(12, 0), "Standard-Prompt");
+});
+
+Test("Prompt-Erkennung lässt Masken und eigene Prompt-Attribute in Ruhe", () =>
+{
+    bool Reversed(string s, bool on = true)
+    {
+        var t = T();
+        t.ResetAttributesAtPrompt = on;
+        t.Feed(s);
+        t.Feed("X");
+        return t.ScreenLine(t.CursorRow).Cells[t.CursorCol - 1].Attr.Has(CellFlags.Reverse);
+    }
+    Eq(true, Reversed("\u001b[7m\u001b[5;1HWeiter>"), "per CUP positioniert");
+    Eq(true, Reversed("\r\n\u001b[7mNODE> "), "Prompt mit eigenem Attribut");
+    Eq(true, Reversed("\u001b[7m\r\nBitte Wert> "), "mehrere Wörter");
+    Eq(true, Reversed("\u001b[7m\r\nText"), "gewöhnlicher Text");
+    Eq(true, Reversed("\u001b[7m\r\nNODE> ", on: false), "abgeschaltet");
+    Eq(false, Reversed("\u001b[7m\r\nNODE> "));
+});
+
 Test("Selektives Löschen respektiert DECSCA", () =>
 {
     var t = T();

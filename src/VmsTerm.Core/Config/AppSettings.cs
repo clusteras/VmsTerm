@@ -40,6 +40,8 @@ public sealed class AppSettings
     public int ScrollbackLines { get; set; } = 5000;
     /// <summary>Gelöschte Bildschirme (z. B. alte Masken) im Scrollback behalten.</summary>
     public bool ScrollbackOnErase { get; set; } = true;
+    /// <summary>Von Masken übrig gebliebene Attribute (z. B. invers) am Prompt zurücksetzen.</summary>
+    public bool ResetAttributesAtPrompt { get; set; } = true;
     public bool CopyOnSelect { get; set; } = true;
     public bool RightClickPastes { get; set; } = true;
     public bool BlinkingCursor { get; set; } = true;

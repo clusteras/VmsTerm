@@ -86,6 +86,7 @@ public sealed partial class VtTerminal : IVtHandler
     public void Feed(ReadOnlySpan<byte> data)
     {
         _parser.Feed(data);
+        ResetAttributesIfPrompt();
         Version++;
     }
 
@@ -161,11 +162,18 @@ public sealed partial class VtTerminal : IVtHandler
             c = CharSets.Map94(_g[_gl], b);
         }
         PutChar(c);
+        TrackPromptChar();
     }
 
     public void Execute(byte b)
     {
         if (_statusActive && StatusExecute(b)) return;
+        ExecuteMain(b);
+        TrackPromptControl(b);
+    }
+
+    private void ExecuteMain(byte b)
+    {
         switch (b)
         {
             case 0x07: Bell?.Invoke(); break;
@@ -192,6 +200,7 @@ public sealed partial class VtTerminal : IVtHandler
     public void EscDispatch(string im, byte final)
     {
         if (_statusActive && StatusEsc(im, final)) return;
+        _promptLength = -1;
         char f = (char)final;
         if (im.Length == 0)
         {
@@ -248,6 +257,7 @@ public sealed partial class VtTerminal : IVtHandler
     public void CsiDispatch(char pm, IReadOnlyList<int> p, string im, byte final)
     {
         if (_statusActive && StatusCsi(pm, p, im, final)) return;
+        _promptLength = -1;
         char f = (char)final;
         int P(int i, int def = 1) => i < p.Count && p[i] > 0 ? p[i] : def;
         int P0(int i) => i < p.Count && p[i] >= 0 ? p[i] : 0;

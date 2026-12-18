@@ -48,7 +48,11 @@ internal sealed class TerminalControl : Control
     {
         _settings = settings;
         _palette = Palette.For(settings.Colors);
-        Terminal = new VtTerminal(80, settings.Rows, settings.ScrollbackLines) { ScrollbackOnErase = settings.ScrollbackOnErase };
+        Terminal = new VtTerminal(80, settings.Rows, settings.ScrollbackLines)
+        {
+            ScrollbackOnErase = settings.ScrollbackOnErase,
+            ResetAttributesAtPrompt = settings.ResetAttributesAtPrompt,
+        };
 
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                  ControlStyles.UserPaint | ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
@@ -112,6 +116,7 @@ internal sealed class TerminalControl : Control
         {
             Terminal.ScrollbackLimit = _settings.ScrollbackLines;
             Terminal.ScrollbackOnErase = _settings.ScrollbackOnErase;
+            Terminal.ResetAttributesAtPrompt = _settings.ResetAttributesAtPrompt;
             Terminal.SetRows(_settings.Rows);
         }
         _scrollOffset = 0;
